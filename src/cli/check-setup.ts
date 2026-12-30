@@ -59,6 +59,6 @@ try {
   for (let i = 0; i < 40 && !heard; i++) await new Promise((d) => setTimeout(d, 200));
   if (heard) good('Live updates arrive'); else console.log('  note  Live updates didn’t arrive. The app still works, but the screen updates every 3 seconds.');
   await finish();
-  console.log(`\nAll set. Start the app with: npm run dev\n`);
+  console.log(`\nAll set. Start the app with: npm run dev, then open http://localhost:3200\n`);
   process.exit(0);
 } catch (error) { await finish(); stop('Something isn’t right', text(error)); }

@@ -17,7 +17,7 @@ You need Node 24 and a free [Supabase](https://supabase.com/dashboard) project.
 4. Paste `supabase/setup.sql` into the [SQL Editor](https://supabase.com/dashboard/project/_/sql/new) and run it.
 5. Turn on [anonymous sign-ins](https://supabase.com/dashboard/project/_/auth/providers).
 6. `npm run setup:check` tells you if anything is missing.
-7. `npm run dev`, then open http://localhost:3000
+7. `npm run dev`, then open http://localhost:3200
 
 The scripted demo is free and uses no AI. Real tests need a [Gemini key](https://aistudio.google.com/apikey).
 Only test websites you own or have permission to test.
