@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "concurrently -k -n web,worker -c blue,yellow \"npm run web\" \"npm run worker\"",
+    "setup:check": "tsx src/cli/check-setup.ts",
     "web": "next dev -H localhost",
     "worker": "tsx src/worker/worker.ts",
     "build": "next build",

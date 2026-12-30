@@ -44,7 +44,8 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
   useEffect(() => { if (!last) return; const t = setTimeout(() => setRead(last.n), readMs); return () => clearTimeout(t); }, [last?.n, readMs]);
 
   const step = back ? steps.find((s) => s.n === back) : last;
-  const picture = useScreenshot(screenshotPath(test.id, run.id, back ?? now));
+  const shown = back ?? Math.max(now, last?.n ?? 1); // never older than the thought beside it
+  const picture = useScreenshot(screenshotPath(test.id, run.id, shown));
   const mood = step?.mood ?? 'calm', stuck = mood === 'stuck' || (!back && run.status === 'stuck');
   const width = tester.screen.width / tester.screen.textScale, height = tester.screen.height / tester.screen.textScale;
   const spot = [...steps].reverse().find((s) => s.x !== null && s.n <= (step?.n ?? 0));
@@ -72,7 +73,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
 
       <section className="stage" aria-label="What the tester sees" style={{ aspectRatio: `${tester.screen.width} / ${tester.screen.height}` }}>
         <div className="screen absolute inset-0">
-          {picture ? <img src={picture.url} alt={`The page at step ${back ?? now}`} className="h-full w-full" /> : <p className="grid h-full place-items-center text-2xl font-bold" role="status">Loading the screenshot</p>}
+          {picture ? <img src={picture.url} alt={`The page at step ${shown}`} className="h-full w-full" /> : <p className="grid h-full place-items-center text-2xl font-bold" role="status">Loading the screenshot</p>}
           {spot && picture && (
             <motion.div className="absolute h-0 w-0" style={{ zIndex: 3 }} initial={false} animate={{ left: `${x}%`, top: `${y}%` }} transition={still ? { duration: 0 } : { duration: 0.7, ease: [0.3, 1.2, 0.5, 1] }}>
               {stuck && <StuckMark name={tester.name} flip={x > 75} low={y < 14} />}<div className="absolute"><Cursor id={id} name={tester.name} flip={x > 90} /></div>
@@ -93,7 +94,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
         )}
         {card === 'end' && ended && (
           <div className="end"><h2 ref={cardTitle} tabIndex={-1}>{endingTitle(run, tester.name)}</h2>
-            <p className="max-w-[34em] text-[19px]">{isComplete(run) ? `${count}${listed ? ' found' : ''}.` : ''} {run.message}{!isComplete(run) && ' This doesn’t count as a result.'}{test.kind === 'demo' && ' Scripted demo, not a real result.'}</p>
+            <p className="max-w-[34em] text-[19px]">{isComplete(run) ? `${count}${listed ? ' found' : ''}.` : ''} {run.reason !== 'user_stopped' && run.message}{!isComplete(run) && ' This doesn’t count as a result.'}{test.kind === 'demo' && ' Scripted demo, not a real result.'}</p>
             <div className="acts"><button onClick={() => { setCard(null); setBack(steps.length || null); }}>Look around</button><Link href="/new">New test</Link><span aria-disabled="true">Report coming soon</span></div></div>
         )}
       </section>
@@ -103,7 +104,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
           <Guy id={id} width={100} mood={stuck ? 'stuck' : mood} style={stuck ? { transform: 'rotate(-7deg)' } : undefined} />
           <div className="min-w-0">
             <b className="text-xl font-extrabold">{tester.name}, {tester.age}</b>
-            <p className="leading-tight">{back ? `Step ${back}` : capital(doing)} <em className={stuck ? 'm-stuck' : ''}><Icon name={stuck ? 'stuck' : mood} size={16} />{stuck ? 'Stuck' : capital(mood)}</em></p>
+            <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">{back ? `Step ${back}` : capital(doing)} <em className={stuck ? 'm-stuck' : ''}><Icon name={stuck ? 'stuck' : mood} size={16} />{stuck ? 'Stuck' : capital(mood)}</em></p>
             {thoughtsOn && step && <p className="bub mt-2 text-base min-[861px]:hidden" aria-hidden="true">{step.thought}</p>}
             <ul className="mt-3 max-h-[300px] overflow-y-auto pr-1">{spots.map((s) => <li key={s.key}><button className="spot" onClick={() => look(s.at)}><span className={`no ${s.hard ? 'hard' : ''}`}>{s.n}</span><span><span className="sr-only">{s.more}, step {s.at}: </span>{s.text}</span></button></li>)}</ul>
           </div>
