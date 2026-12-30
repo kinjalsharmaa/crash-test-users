@@ -17,4 +17,12 @@ export const limits = {
   lastSteps: 5,              // how many past steps the AI is reminded of
   maxTypedLetters: 120,
 };
+// How the worker behaves. The worker is the separate program that runs the tests.
+export const workerLimits = {
+  lookForWorkMs: 2_000,      // how often it asks for a waiting test
+  checkInMs: 1_000,          // how often it asks "did someone press pause or stop?"
+  silentMs: 30_000,          // no answer from the database for this long: give up on the run
+  saveTries: 4,              // tries to save a step before giving up
+  demoThinkMs: 2_200,        // the scripted demo waits this long, so people can follow it
+};
 export type Limits = typeof limits;

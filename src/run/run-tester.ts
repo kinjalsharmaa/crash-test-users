@@ -18,7 +18,7 @@ export type SavedStep = {
   n: number; thought: string; mood: Decision['mood']; did: string; action: Action | null; point: Point | null;
   pageChanged: boolean; pageUrl: string; screenshot: string; seconds: number;
 };
-export type Reason = 'task_done' | 'final_step' | 'stuck' | 'step_limit' | 'time_limit' | 'spend_limit' | 'needs_person' | 'ai_error' | LinkProblem | SiteProblem;
+export type Reason = 'task_done' | 'final_step' | 'stuck' | 'step_limit' | 'time_limit' | 'spend_limit' | 'needs_person' | 'user_stopped' | 'ai_error' | LinkProblem | SiteProblem;
 export type RunResult = {
   tester: string; task: string; link: string; ai: string; result: 'finished' | 'stuck' | 'stopped'; reason: Reason; message: string;
   steps: SavedStep[]; problems: Problem[]; droppedProblems: number; problemsError: string | null; blockedHosts: string[]; seconds: number; usage: Usage; costUsd: number;
@@ -29,13 +29,18 @@ export type RunOptions = {
   resolve?: Resolve;    // lets tests pretend to be DNS
   onStep?: (step: SavedStep) => void;
   onNote?: (note: string) => void;
+  onLook?: (n: number, picture: Buffer) => void; // what the tester sees now, before they think about step n
+  control?: Control;
 };
+/** How a person pauses or stops a run while it is going. */
+export type Control = { stop: AbortSignal; whilePaused: () => Promise<void> };
 
 class TimeUp extends Error {}
+class Stopped extends Error {}
 
 export async function runTester(o: RunOptions): Promise<RunResult> {
   const started = Date.now();
-  let deadline = started + o.limits.maxMs;
+  let deadline = started + o.limits.maxMs, pausedMs = 0;
   const steps: SavedStep[] = [], pictures = new Map<number, Buffer>();
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   const spend = (u: Usage) => { usage.inputTokens += u.inputTokens; usage.outputTokens += u.outputTokens; };
@@ -45,20 +50,33 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
   type End = Pick<RunResult, 'result' | 'reason' | 'message'>;
   const stop = (reason: Reason, message: string): End => ({ result: 'stopped', reason, message });
   const siteStop = (p: SiteProblem) => stop(p, siteMessages[p]);
+  // Stop wins over whatever is happening, so nobody waits for the AI to answer first.
+  const stopPressed = new Promise<never>((_, fail) => {
+    const now = () => fail(new Stopped());
+    if (o.control?.stop.aborted) now(); else o.control?.stop.addEventListener('abort', now, { once: true });
+  });
+  stopPressed.catch(() => {});
+  const orStop = <T>(work: Promise<T>): Promise<T> => { work.catch(() => {}); return Promise.race([work, stopPressed]); };
+  const pauseHere = async () => { // paused time is not the tester's fault either
+    if (!o.control) return;
+    const from = Date.now();
+    await orStop(o.control.whilePaused());
+    deadline += Date.now() - from; pausedMs += Date.now() - from;
+  };
   const inTime = async <T>(work: Promise<T>, atLeast = 0): Promise<T> => {
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new TimeUp()), Math.max(atLeast, deadline - Date.now())); });
-    try { return await Promise.race([work, late]); } finally { clearTimeout(timer); work.catch(() => {}); }
+    try { return await Promise.race([work, late, stopPressed]); } finally { clearTimeout(timer); work.catch(() => {}); }
   };
   const asSeen = new Map<number, string>();
   // Asks the AI, and tries again if it is busy. That waiting is not the tester's fault, so it is added to their time.
   const askAI = async <T>(question: () => Promise<T>): Promise<T> => {
     for (let tries = 1; ; tries++) {
       const asked = Date.now();
-      try { return await question(); } catch (error) {
+      try { return await orStop(question()); } catch (error) {
         if (!(error instanceof AIError) || !error.temporary || tries >= o.limits.aiTries) throw error;
         o.onNote?.(`${error.message} Trying again (${tries + 1} of ${o.limits.aiTries}).`);
-        await new Promise((done) => setTimeout(done, o.limits.aiRetryWaitMs));
+        await orStop(new Promise((done) => setTimeout(done, o.limits.aiRetryWaitMs)));
         deadline += Date.now() - asked;
       }
     }
@@ -76,13 +94,14 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
     let browser: Awaited<ReturnType<typeof openBrowser>> | undefined;
     try {
       browser = await openBrowser(o.tester, gate.url, o.headless);
-      const problem = await openSite(browser.page(), link, Math.min(o.limits.pageLoadMs, o.limits.maxMs));
+      const problem = await orStop(openSite(browser.page(), link, Math.min(o.limits.pageLoadMs, o.limits.maxMs)));
       // The gate also says no to names that don't exist, so check that it really blocked something.
       if (problem) return siteStop(problem === 'blocked_link' && !gate.blocked.length ? 'not_found' : problem);
       await browser.page().waitForTimeout(o.limits.settleMs);
       let picture = await browser.page().screenshot({ caret: 'hide' });
 
       while (true) {
+        await pauseHere();
         const page = browser.page();
         if (await hasRobotCheck(page)) return siteStop('no_robots');
         if (await isLoginPage(page)) return siteStop('login_needed');
@@ -91,6 +110,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
 
         // Look and think
         const n = steps.length + 1, pageUrl = page.url();
+        o.onLook?.(n, picture);
         const d = await askAI(() => inTime(o.ai.nextStep({ task: o.task, tester: o.tester, screenshot: picture, past: past().slice(-o.limits.lastSteps), pageUrl }), o.limits.aiAnswerMs + 2000));
         if (Date.now() > deadline) throw new TimeUp();
         spend(d.usage);
@@ -98,7 +118,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
         await writeFile(join(o.folder, screenshot), picture);
         pictures.set(n, picture);
         const save = (did: string, point: Point | null, pageChanged: boolean) => {
-          const step: SavedStep = { n, thought: d.thought, mood: d.mood, did, action: d.action, point, pageChanged, pageUrl, screenshot, seconds: Math.round((Date.now() - started) / 1000) };
+          const step: SavedStep = { n, thought: d.thought, mood: d.mood, did, action: d.action, point, pageChanged, pageUrl, screenshot, seconds: Math.round((Date.now() - started - pausedMs) / 1000) };
           steps.push(step); o.onStep?.(step);
         };
 
@@ -108,6 +128,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
         // Check and act
         let did = 'did nothing', point: Point | null = null;
         if (d.action) {
+          await pauseHere();
           await inTime(page.waitForTimeout(o.tester.pauseMs));
           const done = await inTime(perform(page, d.action, o.tester, o.limits.maxTypedLetters));
           ({ did, point } = done);
@@ -137,14 +158,15 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
 
   let end: End;
   try { end = await visit(); } catch (error) {
-    if (error instanceof TimeUp) end = stop('time_limit', `Ran out of time after ${Math.round(o.limits.maxMs / 1000)} seconds.`);
+    if (error instanceof Stopped) end = stop('user_stopped', 'You stopped the test.');
+    else if (error instanceof TimeUp) end = stop('time_limit', `Ran out of time after ${Math.round(o.limits.maxMs / 1000)} seconds.`);
     else if (error instanceof AIError) { spend(error.usage); end = stop('ai_error', error.message); }
     else throw error;
   }
 
   // Ask what went wrong, then keep only problems that point to real saved steps.
   let problems: Problem[] = [], droppedProblems = 0, problemsError: string | null = null;
-  if (steps.length && end.reason !== 'ai_error' && end.reason !== 'spend_limit') {
+  if (steps.length && end.reason !== 'ai_error' && end.reason !== 'user_stopped' && end.reason !== 'spend_limit') {
     const show = steps.filter((s) => s.mood !== 'calm' || !s.pageChanged).slice(-6).map((s) => ({ n: s.n, png: pictures.get(s.n)! }));
     try {
       const found = await askAI(() => o.ai.findProblems({ task: o.task, tester: o.tester, steps: past(), screenshots: show, ending: end.message }));
@@ -152,8 +174,9 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
       problems = keepProven(found.problems, steps.map((s) => s.n));
       droppedProblems = found.problems.length - problems.length;
     } catch (error) {
-      if (!(error instanceof AIError)) throw error;
-      spend(error.usage); problemsError = error.message;
+      if (error instanceof Stopped) problemsError = 'You stopped before the problem list was ready.';
+      else if (!(error instanceof AIError)) throw error;
+      else { spend(error.usage); problemsError = error.message; }
     }
   }
   const result: RunResult = {
