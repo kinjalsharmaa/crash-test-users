@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { AIError, type Action, type Decision, type PastStep, type Problem, type TesterAI, type Usage } from '../ai/types.ts';
 import { openBrowser } from '../browser/browser.ts';
 import { hasRobotCheck, isLoginPage, openSite, siteMessages, type SiteProblem } from '../browser/open-site.ts';
+import { looksDifferent } from '../browser/looks-different.ts';
 import { perform } from '../browser/perform.ts';
 import type { Point } from '../browser/position.ts';
 import type { Limits } from '../config/limits.ts';
@@ -106,7 +107,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
         await after.waitForLoadState('domcontentloaded', { timeout: 10_000 }).catch(() => {});
         await inTime(after.waitForTimeout(o.limits.settleMs));
         const next = await inTime(after.screenshot({ caret: 'hide' }));
-        save(did, point, !next.equals(picture));
+        save(did, point, looksDifferent(picture, next));
         picture = next;
         if (after.url().startsWith('chrome-error://')) return siteStop(gate.blocked.length ? 'blocked_link' : 'not_found');
         const why = whyStuck(steps, o.limits);
