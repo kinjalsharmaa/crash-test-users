@@ -1,6 +1,7 @@
 // The only file that talks to Gemini.
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { limits } from '../config/limits.ts';
 import { AIError, actionSchema, moods, problemsSchema, thoughtSchema, type Decision, type ProblemQuestion, type StepQuestion, type TesterAI, type Usage } from './types.ts';
 
 // US dollars per million tokens, from https://aistudio.google.com/docs/pricing (read 30 December 2026).
@@ -43,13 +44,15 @@ Rules:
 const history = (past: StepQuestion['past']) => past.map((s) =>
   `${s.n}. You thought: "${s.thought}" (${s.mood}). You did: ${s.did}.`).join('\n');
 
-export function createGemini(apiKey: string, model: string, baseUrl?: string): TesterAI {
-  const client = new GoogleGenAI({ apiKey, ...(baseUrl && { httpOptions: { baseUrl } }) }); // baseUrl is only for tests
+export function createGemini(apiKey: string, model: string, test: { baseUrl?: string; timeoutMs?: number } = {}): TesterAI {
+  const client = new GoogleGenAI({ apiKey, ...(test.baseUrl && { httpOptions: { baseUrl: test.baseUrl } }) });
+  const timeout_ms = test.timeoutMs ?? limits.aiAnswerMs;
 
   // Every request stands alone (store: false), so Google keeps no running conversation for us.
+  // No automatic retries: on the free tier every try uses up part of the day's small allowance.
   async function ask(body: Record<string, unknown>) {
     try {
-      const reply = await client.interactions.create({ model, store: false, ...body } as Parameters<typeof client.interactions.create>[0]) as unknown as {
+      const reply = await client.interactions.create({ model, store: false, ...body } as Parameters<typeof client.interactions.create>[0], { timeout_ms, maxRetries: 0 }) as unknown as {
         status?: string; output_text?: string; steps?: { type: string; name?: string; arguments?: Record<string, unknown> }[];
         usage?: { total_input_tokens?: number; total_output_tokens?: number; total_thought_tokens?: number };
       };
@@ -60,6 +63,8 @@ export function createGemini(apiKey: string, model: string, baseUrl?: string): T
       const status = (error as { status?: number; statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode;
       const detail = error instanceof Error ? error.message.slice(0, 300) : String(error);
       if (status === 401 || status === 403) throw new AIError(`Gemini didn't accept the key. Check GEMINI_API_KEY in .env.local. (${detail})`);
+      if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`);
+      if (status === 429 && /per day/i.test(detail)) throw new AIError(`Today's Gemini allowance is used up. (${detail})`);
       if (status === 429) throw new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`);
       if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.');
       throw new AIError(`Gemini couldn't answer. (${detail})`);

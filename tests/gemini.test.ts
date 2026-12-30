@@ -9,11 +9,12 @@ let replies: [number, object][] = [], asked: Record<string, any>[] = [];
 const server = createServer(async (req, res) => {
   let body = ''; for await (const part of req) body += part;
   asked.push(JSON.parse(body));
+  if (!replies.length) return; // a Gemini that never answers
   const [status, reply] = replies.length > 1 ? replies.shift()! : replies[0]!;
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(reply));
 });
 let ai: ReturnType<typeof createGemini>;
-beforeAll(async () => { await new Promise<void>((d) => server.listen(0, '127.0.0.1', d)); ai = createGemini('test-key', 'gemini-3.8-flash', `http://127.0.0.1:${(server.address() as AddressInfo).port}`); });
+beforeAll(async () => { await new Promise<void>((d) => server.listen(0, '127.0.0.1', d)); ai = createGemini('test-key', 'gemini-3.8-flash', { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, timeoutMs: 1000 }); });
 beforeEach(() => { asked = []; });
 afterAll(() => { server.close(); });
 
@@ -44,6 +45,13 @@ it('explains a bad key and a used-up limit in plain words', async () => {
   await expect(ai.nextStep(question)).rejects.toThrow(/didn't accept the key/);
   replies = [[429, { error: { code: 429, message: 'quota' } }]];
   await expect(ai.nextStep(question)).rejects.toThrow(/usage limit/);
+  replies = [[429, { error: { message: 'Rate limit exceeded (limit: 20 requests per day on Free Tier).' } }]];
+  await expect(ai.nextStep(question)).rejects.toThrow(/Today's Gemini allowance/);
   replies = [[503, { error: { code: 'service_unavailable', message: 'high demand' } }]];
   await expect(ai.nextStep(question)).rejects.toThrow(/too busy/);
+});
+it('gives up quickly when Gemini never answers, and asks only once', async () => {
+  replies = [];
+  await expect(ai.nextStep(question)).rejects.toThrow(/didn't answer within 1 seconds/);
+  expect(asked.length).toBe(1);
 });
