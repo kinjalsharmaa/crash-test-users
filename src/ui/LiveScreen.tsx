@@ -55,7 +55,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
   const step = back ? steps.find((s) => s.n === back) : last;
   const shown = back ?? Math.max(now, last?.n ?? 1); // never older than the thought beside it
   const seen = run.looking_at > 0 || steps.length > 0;
-  const loaded = useScreenshot(seen ? screenshotPath(test.id, run.id, shown) : null);
+  const loaded = useScreenshot(seen && !test.pictures_deleted_at ? screenshotPath(test.id, run.id, shown) : null);
   const picture = seen && loaded?.path.includes(run.id) ? loaded : null; // never someone else's page
   const width = tester.screen.width / tester.screen.textScale, height = tester.screen.height / tester.screen.textScale, tall = height > width;
   const spot = [...steps].reverse().find((s) => s.x !== null && s.n <= (step?.n ?? 0));

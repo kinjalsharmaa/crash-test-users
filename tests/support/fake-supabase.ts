@@ -12,11 +12,14 @@ const name = (s: string) => { if (!/^[a-z_]+$/.test(s)) throw new Error(`bad nam
 export async function startFakeSupabase(port = 0) {
   const d = await startDatabase();
   const files = new Map<string, Buffer>();
-  const state = { down: false }; // tests can pretend the internet dropped
+  const state = { down: false, github: true, sayNo: false, account: '' }; // tests can pretend the internet dropped
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const session = (id: string) => {
+  const codes = new Map<string, string>(); // what "GitHub" hands back after signing in
+  const session = async (id: string) => {
+    const guest = (await d.db.query<{ is_anonymous: boolean }>('select is_anonymous from auth.users where id = $1', [id])).rows[0]?.is_anonymous;
+    if (guest === undefined) throw new Error('User from sub claim in JWT does not exist');
     const exp = Math.floor(Date.now() / 1000) + 3600;
-    return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', is_anonymous: true })}.c2ln`, refresh_token: id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', role: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } };
+    return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', is_anonymous: guest })}.c2ln`, refresh_token: id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, aud: 'authenticated', role: 'authenticated', is_anonymous: guest, email: guest ? '' : 'sam@example.com', app_metadata: {}, user_metadata: guest ? {} : { full_name: 'Sam Reed' }, created_at: new Date().toISOString() } };
   };
   const who = (req: IncomingMessage): { role: Role; uid: string | null } => {
     if (req.headers.apikey === testKeys.secret) return { role: 'service_role', uid: null };
@@ -38,9 +41,17 @@ export async function startFakeSupabase(port = 0) {
     const raw = Buffer.concat(chunks), body = () => JSON.parse(raw.toString() || '{}');
     const send = (status: number, data?: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(data === undefined ? undefined : JSON.stringify(data)); };
     const { role, uid } = who(req);
-    if (path === '/auth/v1/signup') return send(200, session(await d.addUser()));
-    if (path === '/auth/v1/token') return send(200, session(body().refresh_token));
-    if (path === '/auth/v1/user') return send(200, session(uid!).user);
+    if (path === '/auth/v1/signup') return send(200, await session(await d.addUser()));
+    if (path === '/auth/v1/token') return send(200, await session(q.get('grant_type') === 'pkce' ? codes.get(body().auth_code)! : body().refresh_token));
+    if (path === '/auth/v1/user') return send(200, (await session(uid!)).user);
+    if (path === '/auth/v1/logout') return send(204);
+    if (path === '/auth/v1/settings') return send(200, { external: { github: state.github } });
+    if (path === '/auth/v1/authorize') { // pretends the person said yes (or no) on GitHub's page
+      const to = new URL(q.get('redirect_to')!);
+      if (state.sayNo) { to.searchParams.set('error', 'access_denied'); to.searchParams.set('error_description', 'The user said no'); }
+      else { state.account ||= await d.addUser(false); const code = crypto.randomUUID(); codes.set(code, state.account); to.searchParams.set('code', code); }
+      return void res.writeHead(302, { location: to.href }).end();
+    }
 
     if (path === '/storage/v1/object/list/screenshots') { // like Supabase: only the next level, folders without an id
       const { prefix } = body() as { prefix: string }, seen = await d.as<{ name: string }>(role, uid, "select name from storage.objects where bucket_id = 'screenshots'");

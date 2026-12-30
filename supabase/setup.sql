@@ -310,6 +310,7 @@ begin
   if guest is null or not exists (select 1 from auth.users where id = guest and is_anonymous) then return 0; end if;
   update public.tests set owner = auth.uid() where owner = guest;
   get diagnostics moved = row_count;
+  insert into public.profiles select auth.uid(), default_testers from public.profiles where id = guest on conflict do nothing;
   delete from auth.users where id = guest;  -- the empty guest isn't needed any more
   return moved;
 end $$;

@@ -7,6 +7,9 @@ const nameOf = (r: Pick<RunRow, 'tester'>) => testers[r.tester]?.name ?? r.teste
 export const list = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+export const siteName = (t: { kind: string; link: string }) => (t.kind === 'site' ? new URL(t.link).host : 'Palm Cinema');
+export const dayOf = (iso: string, year = false) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
+
 type Result = Pick<RunRow, 'tester' | 'status' | 'reason'>;
 /** Who finished, who got stuck, and whose run says nothing about the website. */
 export function sortResults<T extends Result>(runs: T[]) {
@@ -22,6 +25,15 @@ export function headline(runs: Result[]): string {
   if (stuck.length) parts.push(`${list(stuck.map(nameOf))} got stuck.`);
   if (stopped.length) parts.push(`${list(stopped.map(nameOf))} had to stop.`);
   return parts.join(' ');
+}
+
+/** What changed between two tests. "Not seen" never says fixed: the testers may just have missed it. */
+export function whatChanged(before: { runs: Result[]; findings: { id: number }[] }, after: { runs: Result[]; findings: { same_as?: number | null }[] }): string[] {
+  const again = new Set(after.findings.flatMap((f) => (f.same_as ? [String(f.same_as)] : [])));
+  const still = before.findings.filter((f) => again.has(String(f.id))).length, unseen = before.findings.length - still, fresh = after.findings.filter((f) => !f.same_as).length;
+  const was = (r: Result) => before.runs.find((b) => b.tester === r.tester)?.status, names = (rs: Result[]) => list(rs.map(nameOf));
+  const through = after.runs.filter((r) => r.status === 'finished' && was(r) === 'stuck'), worse = after.runs.filter((r) => r.status === 'stuck' && was(r) === 'finished'), stuck = after.runs.filter((r) => r.status === 'stuck' && was(r) === 'stuck');
+  return [unseen && `${unseen} not seen this time`, still && `${still} still there`, fresh && `${fresh} new`, through.length && `${names(through)} got through this time`, worse.length && `${names(worse)} got stuck this time`, stuck.length && `${names(stuck)} still stuck`].filter((x): x is string => !!x);
 }
 
 export type Proof = { problem: ProblemRow; run: RunRow; name: string; steps: StepRow[]; lead: StepRow };

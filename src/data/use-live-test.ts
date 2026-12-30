@@ -7,7 +7,7 @@ import { db } from './browser-db.ts';
 import { must } from './must.ts';
 import { hasEnded, type CheckRow, type FindingRow, type ProblemRow, type RunRow, type StepRow, type TestRow } from './types.ts';
 
-export type LiveTest = { test: TestRow; runs: RunRow[]; steps: StepRow[]; problems: ProblemRow[]; findings: FindingRow[]; checks: CheckRow[] };
+export type LiveTest = { test: TestRow; runs: RunRow[]; steps: StepRow[]; problems: ProblemRow[]; findings: FindingRow[]; checks: CheckRow[]; mine: boolean /* false when you came through a share link */ };
 const askAgainMs = 3000;
 
 export function useLiveTest(id: string) {
@@ -28,7 +28,8 @@ export function useLiveTest(id: string) {
       let ended = false;
       try {
         // Someone who never started a test here can't own this one.
-        if (!(await d.auth.getSession()).data.session) { setState('missing'); ended = true; return; }
+        const me = (await d.auth.getSession()).data.session?.user.id;
+        if (!me) { setState('missing'); ended = true; return; }
         const of = (table: string) => d.from(table).select('*').eq('test_id', id);
         const [test] = await must<TestRow[]>(d.from('tests').select('*').eq('id', id));
         // The test and its runs come first: if they say "ended", every step and the report are already saved.
@@ -38,7 +39,7 @@ export function useLiveTest(id: string) {
         const [steps, problems, findings, checks] = await Promise.all([must<StepRow[]>(of('steps').order('n')), must<ProblemRow[]>(of('problems').order('id')), must<FindingRow[]>(of('findings').order('place')), must<CheckRow[]>(of('checks').order('id'))]);
         if (gone) return;
         ended = test.report === 'ready' && runs.every((r) => hasEnded(r.status));
-        setData({ test, runs, steps, problems, findings, checks }); setState('ready'); setOffline(false);
+        setData({ test, runs, steps, problems, findings, checks, mine: test.owner === me }); setState('ready'); setOffline(false);
       } catch (error) {
         if (/uuid/.test(String(error))) { setState('missing'); ended = true; } else if (/schema cache|does not exist/.test(String(error))) setState('old_setup'); else setOffline(true);
       } finally {

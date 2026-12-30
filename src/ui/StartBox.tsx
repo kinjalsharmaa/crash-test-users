@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 
 export const linkKey = 'crash-test-users-link'; // passes the link to the next page without putting it in the address bar
+export const againKey = 'crash-test-users-again'; // the same, for "Test again": link, task and testers
 export function StartBox() {
   const router = useRouter();
   const [link, setLink] = useState('');

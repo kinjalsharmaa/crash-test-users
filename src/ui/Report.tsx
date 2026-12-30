@@ -4,14 +4,18 @@ import Link from 'next/link';
 import { limits } from '../config/limits.ts';
 import type { LiveTest } from '../data/use-live-test.ts';
 import { testers } from '../testers/index.ts';
+import { useSide } from '../data/my-tests.ts';
+import { BeforeAfter } from './BeforeAfter.tsx';
 import { Crop } from './Crop.tsx';
+import { DemoButton } from './DemoButton.tsx';
 import { endingTitle, isComplete } from './endings.ts';
 import { Guy, type TesterId } from './Guy.tsx';
 import { Icon } from './Icon.tsx';
 import { ReportFrame } from './ReportFrame.tsx';
-import { changedNothing, clock, headline, list, plural, proofsOf, secondsOf, sortResults, spokenTime } from './report-words.ts';
+import { changedNothing, clock, dayOf, headline, list, plural, proofsOf, secondsOf, siteName, sortResults, spokenTime } from './report-words.ts';
 import { Severity } from './Severity.tsx';
-import { linkKey } from './StartBox.tsx';
+import { ShareButton } from './Share.tsx';
+import { againKey } from './StartBox.tsx';
 
 export const Report = ({ id }: { id: string }) => <ReportFrame id={id}>{(data) => <Pages data={data} />}</ReportFrame>;
 
@@ -22,17 +26,18 @@ function Pages({ data }: { data: LiveTest }) {
   const big = problems.filter((p) => p.seriousness === 'serious').slice(0, 2), rest = problems.filter((p) => !big.includes(p));
   const who = (p: (typeof problems)[number]) => list([...new Set(p.proofs.map((q) => q.name))]);
   const checked = runs.some((r) => r.looking_at > 0) && !runs.some((r) => r.reason === 'user_stopped');
-  const date = new Date(test.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const before = useSide(test.compared_with);
   const guys = (rs: typeof runs, sad: boolean) => rs.map((r, i) => <Guy key={r.id} id={r.tester as TesterId} width={150} mood={sad ? 'stuck' : 'calm'} leg={sad ? '#FFD12E' : '#fff'} style={sad ? { transform: `rotate(${i % 2 ? 5 : -6}deg)` } : undefined} />);
   return (
     <>
       <section className="part on-blue !pb-0"><div className="w">
-        <p className="mb-4 text-lg font-semibold">{test.kind === 'site' ? new URL(test.link).host : 'Palm Cinema'}, {date}. {test.task}.{test.kind === 'demo' && <b> Scripted demo, not a real result.</b>}</p>
+        <p className="mb-4 text-lg font-semibold">{siteName(test)}, {dayOf(test.created_at)}. {test.task}.{test.kind === 'demo' && <b> Scripted demo, not a real result.</b>}</p>
         <h1 className="say">{headline(runs)}</h1>
         {cutShort.length > 0 && <p className="mt-4 text-xl font-semibold">{list(cutShort.map((r) => testers[r.tester]!.name))} {cutShort.length === 1 ? 'was cut short, so that visit doesn’t' : 'were cut short, so those visits don’t'} count.</p>}
         <div className="mt-8 flex flex-wrap gap-3">
           <Link className="btn p" href={`${home}/replay`}><Icon name="play" />Replay the visits</Link>
-          <Link className="btn" href="/new" onClick={() => sessionStorage.setItem(linkKey, test.link)}><Icon name="again" />Test again</Link>
+          {data.mine && (test.kind === 'demo' ? <DemoButton className="btn">Run the demo again</DemoButton> : <Link className="btn" href="/new" onClick={() => sessionStorage.setItem(againKey, JSON.stringify({ link: test.link, task: test.task, who: runs.map((r) => r.tester) }))}><Icon name="again" />Test again</Link>)}
+          {data.mine && <ShareButton testId={test.id} />}
         </div>
         {finished.length + others.length > 0 ? <div className="lineup">
           {finished.length > 0 && <div className="up" style={{ flexGrow: finished.length }}>{guys(finished, false)}<b>{finished.length} finished</b></div>}
@@ -46,7 +51,7 @@ function Pages({ data }: { data: LiveTest }) {
         {test.report_note && <p className="mb-6 text-lg font-semibold" role="status">{test.report_note}</p>}
         {big.map((p, i) => (
           <article key={p.id} className="ser">
-            <Crop testId={test.id} proof={p.proofs[0]!} zoom={1.3} height={322} hard />
+            <Crop testId={test.id} gone={!!test.pictures_deleted_at} proof={p.proofs[0]!} zoom={1.3} height={322} hard />
             <div>
               <Severity level={p.seriousness} /><h3 className="h2 mt-2.5 text-blue lg:!text-[44px]">{p.title}</h3>
               <div className="my-4 flex flex-wrap items-center gap-3">{p.proofs.map((q) => <Guy key={q.problem.id} id={q.run.tester as TesterId} width={52} head mood={q.run.status === 'stuck' ? 'stuck' : 'unsure'} />)}<b className="text-xl">{who(p)}</b></div>
@@ -57,12 +62,14 @@ function Pages({ data }: { data: LiveTest }) {
         ))}
         {rest.map((p) => (
           <article key={p.id} className="rest">
-            <Crop testId={test.id} proof={p.proofs[0]!} zoom={0.95} height={104} hard={false} />
+            <Crop testId={test.id} gone={!!test.pictures_deleted_at} proof={p.proofs[0]!} zoom={0.95} height={104} hard={false} />
             <Severity level={p.seriousness} /><div><h3 className="text-2xl font-extrabold leading-tight tracking-tight">{p.title}</h3>{who(p)}</div><p>{p.fix ?? p.why}</p>
             <Link className="btn" href={`${home}/problem/${p.place}`}>{p.fix ? 'See the fix' : 'See the proof'}<span className="sr-only"> for {p.title}</span></Link>
           </article>
         ))}
       </div></section>
+
+      {before && <BeforeAfter before={before} after={{ test, runs, findings }} title="Before and after" />}
 
       <section className="part on-yellow"><div className="w">
         <h2 className="h2 mb-6">How each tester did</h2>

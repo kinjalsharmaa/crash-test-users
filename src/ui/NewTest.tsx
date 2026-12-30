@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { defaultTesters } from '../data/account.ts';
 import { demoTask, startTest } from '../data/browser-db.ts';
 import { practiceName } from '../data/types.ts';
 import type { LinkResult } from '../safety/link-checker.ts';
@@ -10,7 +11,7 @@ import { cast, Guy, type TesterId } from './Guy.tsx';
 import { Icon } from './Icon.tsx';
 import { palmCinema } from './palm-cinema.html.ts';
 import { plural } from './report-words.ts';
-import { linkKey } from './StartBox.tsx';
+import { againKey, linkKey } from './StartBox.tsx';
 import { TopBar } from './TopBar.tsx';
 
 type Errors = { link?: string; task?: string; ok?: string; send?: string; who?: string };
@@ -26,6 +27,11 @@ export function NewTest() {
   const linkBox = useRef<HTMLInputElement>(null), taskBox = useRef<HTMLInputElement>(null), okBox = useRef<HTMLInputElement>(null);
   const practice = link === practiceName;
 
+  useEffect(() => {
+    const again = sessionStorage.getItem(againKey); sessionStorage.removeItem(againKey);
+    if (again) { const a = JSON.parse(again) as { link: string; task: string; who: TesterId[] }; setLink(a.link); setTask(a.task); setWho(a.who); }
+    else void defaultTesters().then((t) => t && setWho(t as TesterId[]));
+  }, []);
   useEffect(() => { const from = sessionStorage.getItem(linkKey); if (from) { setLink(from); sessionStorage.removeItem(linkKey); } }, []);
   const usePractice = () => { setLink(practiceName); setTask(demoTask); setOk(true); setErrors({}); };
   const fail = (e: Errors) => { setErrors(e); setBusy(false); (e.link ? linkBox.current : e.task ? taskBox.current : e.who ? whoBox.current?.querySelector('input') : e.ok ? okBox.current : null)?.focus(); };

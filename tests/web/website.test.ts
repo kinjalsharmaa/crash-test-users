@@ -10,6 +10,7 @@ import { createFakeAI } from '../../src/ai/fake.ts';
 import { AIError } from '../../src/ai/types.ts';
 import { must } from '../../src/data/must.ts';
 import type { RunRow, TestRow } from '../../src/data/types.ts';
+import { cleanUp } from '../../src/worker/clean-up.ts';
 import { doReport } from '../../src/worker/do-report.ts';
 import { doRun } from '../../src/worker/do-run.ts';
 import { startFakeSupabase, testKeys } from '../support/fake-supabase.ts';
@@ -48,13 +49,16 @@ const check = async (page: Page, name: string) => {
   const bad = await page.evaluate(async () => (await (window as any).axe.run()).violations.map((v: any) => `${v.id}: ${v.nodes[0].html.slice(0, 140)}`));
   expect(bad, name).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} scrolls sideways`).toBeLessThanOrEqual(0);
+  expect(await page.locator('header a, nav a, nav button, summary').evaluateAll((all) => all.filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth).map((e) => e.textContent)), `${name}: cut off`).toEqual([]);
 };
+// Any of Rosa's early thoughts: the stand-in has no live updates, so a single one can pass unseen
+const aThought = /Friday the 8th|evening showing|Two adults|And the second|I need the seats/;
 const demo = async (page: Page) => { await page.getByRole('button', { name: 'Watch the scripted demo' }).click(); await page.waitForURL(/\/test\//); };
 
 describe.concurrent('the website', () => {
   it('has pages anyone can use, on a laptop, tablet and phone', async () => {
     await Promise.all([[1440, 900], [1024, 768], [390, 844]].map(async ([width, height]) => {
-      for (const path of ['/', '/new', '/testers', '/testers/aarav', '/nothing-here']) { const page = await open(path, { width, height, still: true }); await check(page, `${path} at ${width}`); await shot(page, `page-${width}-${path.slice(1).replace('/', '-') || 'home'}`); await page.context().close(); }
+      for (const path of ['/', '/new', '/testers', '/testers/aarav', '/tests', '/settings', '/sign-in', '/signed-in', '/shared/not-a-real-link', '/nothing-here']) { const page = await open(path, { width, height, still: true }); await check(page, `${path} at ${width}`); await shot(page, `page-${width}-${path.slice(1).replaceAll('/', '-') || 'home'}`); await page.context().close(); }
     }));
   }, 60_000);
 
@@ -123,6 +127,74 @@ describe.concurrent('the website', () => {
     for (const path of ['', '/report', '/problem/1', '/replay']) { const stranger = await open('/new'); await stranger.goto(home + path); await stranger.getByRole('heading', { name: 'No test here' }).waitFor({ timeout: 10_000 }); await stranger.context().close(); }
   }, 240_000);
 
+  it('keeps, shares, compares, moves and deletes your tests', async () => {
+    // A guest with their own default testers and two saved tests
+    const page = await open('/new'); const c = page.context(); await c.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const wide = async (name: string) => { for (const [size, width, height] of [['', 1440, 900], ['tablet-', 1024, 768], ['phone-', 390, 844]] as const) { await page.setViewportSize({ width, height }); await page.waitForTimeout(500); await check(page, size + name); await shot(page, `${size}${name}`); } await page.setViewportSize({ width: 1440, height: 900 }); };
+    await page.goto(`${site}/settings`); await page.getByRole('checkbox', { name: 'Mei' }).click(); await page.getByText('Saved', { exact: true }).waitFor();
+    await page.goto(`${site}/new`); await page.getByText('2 testers going in').waitFor();
+    const uid = await page.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.endsWith('-auth-token'))![1]).user.id as string);
+    // Two saved tests, put straight into the database so this test doesn't wait in the queue. How the worker compares is tested in worker-accounts.
+    const picture = await page.screenshot(), sql = async <T = { id: string }>(q: string, v: unknown[]) => (await s.db.query<T>(q, v)).rows[0]!;
+    const save = async (day: number, before: string | null) => {
+      const { id } = await sql("insert into public.tests (owner, kind, link, task, report, compared_with, created_at) values ($1, 'demo', 'Palm Cinema practice site', 'Book two tickets', 'ready', $2, now() - $3 * interval '1 day') returning id", [uid, before, day]);
+      let place = 0;
+      for (const [tester, status, title] of [['rosa', before ? 'finished' : 'stuck', 'A chosen seat looks free'], ['lena', 'finished', 'Concession is not explained'], ...(before ? [] : [['omar', 'finished', 'Continue is easy to miss']])] as const) {
+        const run = await sql('insert into public.tester_runs (test_id, tester, status, reason, looking_at, started_at, ended_at) values ($1, $2, $3, $4, 1, now() - interval \'40 seconds\', now()) returning id', [id, tester === 'omar' ? 'mei' : tester, status, status === 'stuck' ? 'stuck' : 'final_step']);
+        await s.db.query("insert into public.steps (test_id, run_id, n, thought, mood, did, x, y, page_changed, page_url, seconds) values ($1, $2, 1, 'Is this one mine?', 'unsure', 'clicked \"Seat E4\"', 300, 200, false, 'Palm Cinema practice site', 12)", [id, run.id]);
+        const problem = await sql("insert into public.problems (test_id, run_id, title, why, seriousness, steps) values ($1, $2, $3, 'w', 'medium', '{1}') returning id", [id, run.id, title]);
+        const old = before ? (await sql<{ id: string }>('select id from public.findings where test_id = $1 and title = $2', [before, title])).id : null;
+        await s.db.query("insert into public.findings (test_id, place, title, why, seriousness, fix, problems, same_as) values ($1, $2, $3, 'People stop here.', 'medium', 'Say it in words.', array[$4::bigint], $5)", [id, ++place, title, problem.id, old]);
+        const file = `${id}/${run.id}/step-01.png`; s.files.set(file, picture); await s.db.query("insert into storage.objects values ('screenshots', $1)", [file]);
+      }
+      return id;
+    };
+    const first = await save(12, null), second = await save(0, first);
+    await page.goto(`${site}/tests`); await page.getByText('1 fewer').waitFor(); await page.getByText('First test').waitFor(); await page.getByText('Only saved in this browser.').waitFor();
+    await page.getByText('1 not seen this time').waitFor(); await page.getByText('Not seen isn’t the same as fixed.').waitFor(); await page.locator('.th img').nth(1).waitFor(); await wide('tests');
+
+    // Share it, read it as a stranger, switch it off
+    await page.getByRole('link', { name: /1 fewer/ }).click(); await page.getByRole('heading', { name: 'Before and after' }).waitFor();
+    await page.getByRole('button', { name: 'Copy share link' }).click(); await page.getByText('Link copied').waitFor(); await wide('report-shared');
+    const link = await page.evaluate(() => navigator.clipboard.readText()); expect(link).toMatch(/\/shared\/[0-9a-f]{64}$/);
+    const stranger = await open('/'); await stranger.goto(link); await stranger.getByRole('heading', { name: /problems, worst first/ }).waitFor(); await stranger.locator('.crop img').first().waitFor();
+    for (const button of ['Copy share link', 'Run the demo again']) expect(await stranger.getByRole('button', { name: button }).count()).toBe(0);
+    expect(await stranger.getByRole('heading', { name: 'Before and after' }).count()).toBe(0); // the earlier test wasn't shared
+    await stranger.getByRole('link', { name: /^See the fix/ }).first().click(); await stranger.waitForURL(/problem/); await stranger.getByRole('group', { name: 'The steps that prove it' }).waitFor(); await stranger.getByAltText(/page at step/).first().waitFor();
+    await stranger.goto(`${site}/tests`); await stranger.getByRole('heading', { name: 'No tests yet' }).waitFor(); await stranger.goto(`${site}/test/${first}/report`); await stranger.getByRole('heading', { name: 'No test here' }).waitFor();
+    await page.getByRole('button', { name: 'Switch it off' }).click(); await page.getByText('The link is off').waitFor();
+    await stranger.goto(link); await stranger.getByRole('heading', { name: 'This link is off' }).waitFor(); await stranger.goto(`${site}/test/${second}/report`); await stranger.getByRole('heading', { name: 'No test here' }).waitFor(); await stranger.context().close();
+
+    // Sign in: a no changes nothing, a yes brings the tests along
+    s.state.sayNo = true; await page.goto(`${site}/tests`); await page.getByRole('link', { name: 'Sign in to keep them' }).click();
+    await page.getByRole('button', { name: 'Continue with GitHub' }).click(); await page.getByRole('heading', { name: 'That didn’t work' }).waitFor(); await wide('sign-in-failed');
+    await page.goto(`${site}/tests`); await page.getByText('1 fewer').waitFor(); s.state.sayNo = false;
+    await page.goto(`${site}/sign-in`); await page.getByText('The tests you ran here come with you.').waitFor(); await wide('sign-in'); await page.getByRole('button', { name: 'Continue with GitHub' }).press('Enter');
+    await page.waitForURL(/\/tests$/); await page.getByText('1 fewer').waitFor(); expect(await page.getByText('Only saved in this browser.').count()).toBe(0);
+    expect((await s.db.query('select 1 from auth.users where id = $1', [uid])).rows).toHaveLength(0); // the guest is gone, the tests are not
+    // Signing in elsewhere shows the same tests, and signing out hides them
+    const phone = await open('/sign-in', { width: 390, height: 844 }); await phone.getByRole('button', { name: 'Continue with GitHub' }).click(); await phone.getByText('1 fewer').waitFor();
+    await phone.getByText('Menu').click(); await shot(phone, 'live-menu'); await check(phone, 'menu'); await phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Settings' }).click(); await phone.getByText('sam@example.com').waitFor();
+    await phone.getByRole('button', { name: 'Sign out' }).click(); await phone.waitForURL(`${site}/`); await phone.goto(`${site}/tests`); await phone.getByRole('heading', { name: 'No tests yet' }).waitFor(); await phone.context().close();
+
+    // Delete it all, with only a keyboard
+    await page.goto(`${site}/settings`); await page.getByText('Sam Reed').waitFor(); expect(await page.getByRole('checkbox', { name: 'Mei' }).getAttribute('aria-checked')).toBe('true');
+    await page.getByRole('button', { name: 'Delete my data' }).press('Enter'); await page.getByText('Delete 2 tests and your account?').waitFor(); await wide('settings');
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Keep my data'); await page.keyboard.press('Enter'); await page.getByRole('button', { name: 'Delete my data' }).press('Enter');
+    await page.getByRole('button', { name: 'Yes, delete it all' }).press('Enter'); await page.getByText('Your data is deleted.').waitFor();
+    for (const [table, column, id] of [['public.tests', 'id', first], ['public.tests', 'id', second], ['public.steps', 'test_id', second], ['auth.users', 'id', s.state.account]]) expect((await s.db.query(`select 1 from ${table} where ${column} = $1`, [id])).rows, table).toHaveLength(0);
+    await cleanUp(createClient(s.url, testKeys.secret, { auth: { persistSession: false } })); expect([...s.files.keys()].filter((f) => f.startsWith(first) || f.startsWith(second))).toEqual([]);
+    await c.close();
+  }, 240_000);
+
+  it('says so when you had your tests for today', async () => {
+    const page = await open('/settings'); await page.getByRole('checkbox', { name: 'Omar' }).click(); await page.getByText('Saved', { exact: true }).waitFor();
+    const uid = await page.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.endsWith('-auth-token'))![1]).user.id as string);
+    await s.db.query("insert into public.tests (owner, kind, link, task, report, created_at) select $1, 'practice', 'x', 'Book tickets', 'ready', now() - interval '20 hours 10 minutes' from generate_series(1, 3)", [uid]);
+    await page.goto(`${site}/new`); await page.getByRole('button', { name: 'Use our practice site' }).click(); await page.getByRole('button', { name: 'Send in the testers' }).click();
+    await page.getByText('That’s your 3 tests for today. Try again in 4 hours.').waitFor(); await check(page, 'daily limit'); await page.context().close();
+  }, 60_000);
+
   it('says plainly when the AI allowance for today is gone', async () => {
     const page = await open('/new'); await page.getByRole('button', { name: 'Use our practice site' }).click();
     await page.getByRole('checkbox', { name: /Rosa/ }).focus(); await page.keyboard.press('Space');
@@ -138,7 +210,7 @@ describe.concurrent('the website', () => {
   it('pauses, plays and stops with only a keyboard, on a phone', async () => {
     const page = await open('/new', { width: 390, height: 844 }); await demo(page);
     const press = async (name: string) => { const b = page.getByRole('button', { name, exact: true }); await b.waitFor({ timeout: 20_000 }); await b.focus(); await page.keyboard.press('Enter'); };
-    await page.getByRole('complementary').getByText(/Friday the 8th/).waitFor({ timeout: 70_000 });
+    await page.getByRole('complementary').getByText(aThought).first().waitFor({ timeout: 70_000 });
     await press('Pause');
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 10_000 });
     const time = await page.getByRole('timer').textContent(); await page.waitForTimeout(2500);
@@ -152,7 +224,7 @@ describe.concurrent('the website', () => {
 
   it('says so when you go offline, and catches up after', async () => {
     const page = await open('/new'); await demo(page);
-    await page.getByText(/Friday the 8th/).first().waitFor({ timeout: 70_000 });
+    await page.getByText(aThought).first().waitFor({ timeout: 70_000 });
     await page.context().setOffline(true);
     await page.getByText('You’re offline.').waitFor({ timeout: 10_000 });
     await page.waitForTimeout(3000); await page.context().setOffline(false);

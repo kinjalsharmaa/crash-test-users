@@ -33,7 +33,7 @@ function Problem({ data, place }: { data: LiveTest; place: number }) {
           <div className="text-xl"><Severity level={finding.seriousness} /><p className="mt-3">{proof.name} {stopped ? 'got stuck here' : 'was here'} at {clock(Number(step.seconds))}.</p><p className="mt-1 text-[17px]">{proof.name} {step.did}.{!step.page_changed && ' Nothing changed.'}</p></div>
         </div>
         <div className="seg mt-8" role="group" aria-label="The steps that prove it">{all.map((a) => <button key={a.step.id} aria-pressed={a.step.id === step.id} onClick={() => setKey(a.step.id)}>{a.proof.name}, step {a.step.n}</button>)}</div>
-        <div className="mt-5"><Crop key={proof.run.id} testId={test.id} proof={proof} step={step} zoom={1.5} height={462} hard={finding.seriousness === 'serious'} /></div>
+        <div className="mt-5"><Crop key={proof.run.id} testId={test.id} gone={!!test.pictures_deleted_at} proof={proof} step={step} zoom={1.5} height={462} hard={finding.seriousness === 'serious'} /></div>
         <p className="mt-4 font-bold"><Link href={`/test/${test.id}/replay?tester=${proof.run.tester}&step=${step.n}`}>Open this step in the replay</Link></p>
       </div></section>
 

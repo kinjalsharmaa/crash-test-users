@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import { DemoButton } from '../src/ui/DemoButton.tsx';
 import { Guy, type Mood, type TesterId } from '../src/ui/Guy.tsx';
+import { HomeNav } from '../src/ui/HomeNav.tsx';
 import { SamplePreview } from '../src/ui/SamplePreview.tsx';
 import { StartBox } from '../src/ui/StartBox.tsx';
 
@@ -15,7 +15,7 @@ export default function Home() {
     <main>
       <div className="hero">
         <div className="bigr"><Guy id="rosa" width={560} head off={10} look={[-4, 5]} /></div>
-        <nav className="nav"><b>Crash Test Users</b><a href="#how">How it works</a><a href="#report">Sample report</a><DemoButton className="whitespace-nowrap">Watch a sample test</DemoButton></nav>
+        <HomeNav />
         <div className="wrap relative px-14"><div className="w">
           <h1 className="h" aria-label="See where people get stuck on your website">
             <span>See where <Guy id="omar" width={84} /></span><span>people get <Guy id="mei" width={84} mood="unsure" /></span>

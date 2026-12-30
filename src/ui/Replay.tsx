@@ -31,7 +31,7 @@ function Visits({ data, from, at }: { data: LiveTest; from?: string; at?: number
   const [view, setView] = useState<View>(at ? 'replay' : 'path'), [playing, setPlaying] = useState(false), [talk, setTalk] = useState(true);
   const still = useReducedMotion(), step = steps.find((s) => s.n === n) ?? steps[0], end = steps.at(-1)?.n ?? 1;
   const sameScreen = steps.filter((s) => s.view === step?.view);
-  const picture = useScreenshot(run && step ? screenshotPath(test.id, run.id, view === 'replay' ? step.n : sameScreen.at(-1)!.n) : null);
+  const picture = useScreenshot(run && step && !test.pictures_deleted_at ? screenshotPath(test.id, run.id, view === 'replay' ? step.n : sameScreen.at(-1)!.n) : null);
 
   // Each step stays long enough to read
   useEffect(() => { if (!playing || !step) return; const t = setTimeout(() => { if (n >= end) setPlaying(false); else setN(n + 1); }, Math.max(1800, step.thought.length * 55)); return () => clearTimeout(t); }, [playing, n, end]);
