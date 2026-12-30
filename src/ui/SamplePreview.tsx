@@ -37,7 +37,8 @@ export function SamplePreview() {
   }, [play]);
   useEffect(() => { // on a phone, zoom in on the calendar instead of shrinking everything
     const fit = () => {
-      const w = frame.current!.clientWidth;
+      if (!frame.current) return; // the page is closing
+      const w = frame.current.clientWidth;
       setSize(w < 500 ? { scale: 0.43, x: -262, h: 270, w } : { scale: w / 1040, x: 0, h: (w * 640) / 1040, w });
     };
     const watch = new ResizeObserver(fit); watch.observe(frame.current!); fit();

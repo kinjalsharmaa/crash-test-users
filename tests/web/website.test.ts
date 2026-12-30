@@ -13,7 +13,7 @@ import { startFakeSupabase, testKeys } from '../support/fake-supabase.ts';
 
 const site = 'http://localhost:3101', shots = process.env.SHOTS; // SHOTS=<folder> also saves pictures
 let s: Awaited<ReturnType<typeof startFakeSupabase>>, web: ChildProcess, browser: Browser, axe: string, working = true;
-const loops: Promise<void>[] = [];
+const loops: Promise<void>[] = [], crashes: string[] = [];
 
 beforeAll(async () => {
   s = await startFakeSupabase(4200);
@@ -29,11 +29,11 @@ beforeAll(async () => {
     }
   })());
 }, 60_000);
-afterAll(async () => { working = false; await Promise.all(loops); await browser.close(); web.kill(); await s.close(); }, 60_000);
+afterAll(async () => { working = false; await Promise.all(loops); await browser.close(); web.kill(); await s.close(); expect(crashes, 'errors in the page').toEqual([]); }, 60_000);
 
 const open = async (path: string, o: { width?: number; height?: number; still?: boolean } = {}) => {
   const c = await browser.newContext({ viewport: { width: o.width ?? 1440, height: o.height ?? 900 }, reducedMotion: o.still ? 'reduce' : 'no-preference' });
-  const page = await c.newPage(); await page.goto(site + path); return page;
+  const page = await c.newPage(); page.on('pageerror', (e) => crashes.push(e.message)); await page.goto(site + path); return page;
 };
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 const check = async (page: Page, name: string) => {
@@ -66,7 +66,7 @@ describe.concurrent('the website', () => {
   }, 30_000);
 
   it('shows a whole demo live, keeps it after a refresh, and hides it from strangers', async () => {
-    const page = await open('/new'); await demo(page);
+    const page = await open('/'); await page.getByRole('button', { name: 'Watch a sample test' }).click(); await page.waitForURL(/\/test\//);
     await page.getByText('Scripted demo').waitFor({ timeout: 15_000 });
     await page.getByRole('button', { name: /step 3: I don't know what/ }).first().waitFor({ timeout: 20_000 });
     await check(page, 'live test'); await shot(page, 'live');
