@@ -4,8 +4,10 @@ import { createClient } from '@supabase/supabase-js';
 import { workerLimits } from '../config/limits.ts';
 import { must } from '../data/must.ts';
 import type { RunRow, TestRow } from '../data/types.ts';
+import { cleanUp } from './clean-up.ts';
 import { doReport } from './do-report.ts';
 import { doRun } from './do-run.ts';
+import { shareLimits } from './money.ts';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const env = (name: string) => process.env[name]?.trim() || undefined;
@@ -24,6 +26,11 @@ console.log('The worker is ready and waiting for tests. (Ctrl+C to stop)');
 let lastProblem = '';
 const options = { db, geminiKey: env('GEMINI_API_KEY'), model: env('AI_MODEL') ?? 'gemini-3.8-flash', headless: env('SHOW_BROWSER') !== 'yes', log: console.log, closing: closing.signal };
 
+const rest = (ms: number) => new Promise<void>((done) => {
+  const over = () => { clearTimeout(t); closing.signal.removeEventListener('abort', over); done(); }, t = setTimeout(over, ms);
+  closing.signal.addEventListener('abort', over); if (closing.signal.aborted) over();
+});
+
 /** One place in the queue: it runs one tester (or writes one report) at a time. */
 async function lane() { while (!closing.signal.aborted) {
   try {
@@ -37,7 +44,20 @@ async function lane() { while (!closing.signal.aborted) {
     if (message !== lastProblem) console.error(/schema cache/.test(message) ? 'The database needs an update: run supabase/setup.sql in Supabase. Still trying.' : `Can't reach the database: ${message}. Still trying.`);
     lastProblem = message;
   }
-  await new Promise<void>((done) => { const t = setTimeout(done, workerLimits.lookForWorkMs); closing.signal.addEventListener('abort', () => { clearTimeout(t); done(); }, { once: true }); });
+  await rest(workerLimits.lookForWorkMs);
 } }
-await Promise.all(Array.from({ length: workerLimits.atOnce }, lane));
+
+/** Beside the queue: share the daily limits once, then look every minute for screenshots to delete. */
+async function tidy() {
+  let ready = false, told = false;
+  while (!closing.signal.aborted) {
+    try {
+      ready ||= await shareLimits(db);
+      if (ready) await cleanUp(db, console.log);
+      else if (!told) { told = true; console.error('Accounts, share links and daily limits need an update: run supabase/setup.sql in Supabase. Tests still work.'); }
+    } catch (error) { console.error(`Could not delete old screenshots: ${error instanceof Error ? error.message : error}. Trying again soon.`); }
+    await rest(workerLimits.cleanUpMs);
+  }
+}
+await Promise.all([tidy(), ...Array.from({ length: workerLimits.atOnce }, lane)]);
 process.exit(0);

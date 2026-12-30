@@ -14,7 +14,7 @@ export function createFakeAI(script: ScriptLine[], problems: Problem[] = [], rep
     },
     async findProblems() { return { problems, usage }; },
     async writeReport(q) {
-      const groups = report.map(({ match, ...group }) => ({ ...group, problems: q.problems.filter((p) => match.test(p.title)).map((p) => p.number) }));
+      const groups = report.map(({ match, ...group }) => ({ ...group, problems: q.problems.filter((p) => match.test(p.title)).map((p) => p.number), same_as: q.earlier?.find((e) => e.title === group.title)?.number }));
       return { groups: groups.filter((g) => g.problems.length > 0), usage };
     },
   };

@@ -42,6 +42,15 @@ export async function startFakeSupabase(port = 0) {
     if (path === '/auth/v1/token') return send(200, session(body().refresh_token));
     if (path === '/auth/v1/user') return send(200, session(uid!).user);
 
+    if (path === '/storage/v1/object/list/screenshots') { // like Supabase: only the next level, folders without an id
+      const { prefix } = body() as { prefix: string }, seen = await d.as<{ name: string }>(role, uid, "select name from storage.objects where bucket_id = 'screenshots'");
+      return send(200, [...new Set(seen.filter((f) => f.name.startsWith(`${prefix}/`)).map((f) => f.name.slice(prefix.length + 1).split('/')[0]!))].map((n) => ({ name: n })));
+    }
+    if (path === '/storage/v1/object/screenshots' && req.method === 'DELETE') {
+      if (role !== 'service_role') return send(403, { message: 'not allowed' });
+      for (const f of (body() as { prefixes: string[] }).prefixes) { files.delete(f); await d.as(role, uid, 'delete from storage.objects where name = $1', [f]); }
+      return send(200, []);
+    }
     const file = /^\/storage\/v1\/object\/(?:authenticated\/)?screenshots\/(.+)$/.exec(path)?.[1];
     if (file && req.method === 'GET') {
       const seen = await d.as(role, uid, "select 1 from storage.objects where bucket_id = 'screenshots' and name = $1", [file]);
@@ -80,7 +89,7 @@ export async function startFakeSupabase(port = 0) {
     if (req.method === 'DELETE') { await d.as(role, uid, `delete from ${table}${filters(q, values)}`, values); return send(204); }
     const rows = [body()].flat() as Record<string, unknown>[];
     for (const row of rows) {
-      const keys = Object.keys(row), clash = q.get('on_conflict')?.split(',').map(name).join(', ');
+      const keys = Object.keys(row), clash = q.get('on_conflict')?.split(',').map(name).join(', ') ?? (req.headers.prefer?.includes('merge-duplicates') ? 'id' : undefined);
       await d.as(role, uid, `insert into ${table} (${keys.map(name).join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})${clash ? ` on conflict (${clash}) do update set ${keys.map((k) => `${name(k)} = excluded.${name(k)}`).join(', ')}` : ''}`, Object.values(row));
     }
     send(201);

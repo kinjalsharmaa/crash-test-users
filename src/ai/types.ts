@@ -49,10 +49,11 @@ export const reportSchema = z.object({
     title: z.string().min(1).max(80), why: z.string().min(1).max(300), fix: z.string().min(1).max(500),
     before: z.string().max(4000), after: z.string().max(4000), // two small sketches in plain HTML
     guidelines: z.array(z.enum(guidelineCodes)).max(3),
+    same_as: z.number().int().optional(),          // the number of the same problem in an earlier test
   })).max(20),
 });
 export type ReportGroup = z.infer<typeof reportSchema>['groups'][number];
-export type ReportQuestion = { task: string; problems: { number: number; tester: string; title: string; why: string; seriousness: Problem['seriousness'] }[]; screenshots: { number: number; png: Buffer }[] };
+export type ReportQuestion = { task: string; problems: { number: number; tester: string; title: string; why: string; seriousness: Problem['seriousness'] }[]; screenshots: { number: number; png: Buffer }[]; earlier?: { number: number; title: string; why: string }[] };
 
 export interface TesterAI {
   readonly name: string;

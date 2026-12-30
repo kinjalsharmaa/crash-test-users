@@ -10,6 +10,7 @@ import type { TesterAI } from '../ai/types.ts';
 import { limits, workerLimits } from '../config/limits.ts';
 import { must } from '../data/must.ts';
 import { practiceName, screenshotPath, type RunRow, type TestRow } from '../data/types.ts';
+import { moneyLeft } from './money.ts';
 import { runTester, type Reason } from '../run/run-tester.ts';
 import { testers } from '../testers/index.ts';
 
@@ -31,6 +32,8 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
   const tester = testers[run.tester];
   if (!tester) { await end({ status: 'stopped', reason: 'broke', message: 'This tester isn’t ready yet.' }); return; }
   if (test.kind !== 'demo' && !o.geminiKey) { await end({ status: 'stopped', reason: 'no_key', message: 'There’s no Gemini key yet.' }); return; }
+  const left = test.kind === 'demo' ? 0 : await moneyLeft(db, run.id);
+  if (test.kind !== 'demo' && left <= 0) { await end({ status: 'stopped', reason: 'spend_limit', message: 'Today’s AI spending limit is reached. Try again tomorrow.' }); return; }
 
   // Listen for pause and stop
   const stop = new AbortController();
@@ -75,7 +78,7 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
     save(() => must(db.from('tester_runs').update({ ai: ai.name }).eq('id', run.id)));
     log(`${tester.name} starts: ${test.kind === 'site' ? test.link : practiceName}${test.kind === 'demo' ? ' (scripted demo)' : ''}`);
     const r = await runTester({
-      link: site?.url ?? test.link, allowLocal: site?.host, task: test.task, tester, ai, limits, folder, headless: o.headless,
+      link: site?.url ?? test.link, allowLocal: site?.host, task: test.task, tester, ai, limits: test.kind === 'demo' ? limits : { ...limits, maxSpendUsd: Math.min(limits.maxSpendUsd, left) }, folder, headless: o.headless,
       control: { stop: stop.signal, whilePaused },
       onNote: (note) => log(`  (${note})`),
       onLook: (n, picture) => save(async () => {
