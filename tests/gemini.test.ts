@@ -1,0 +1,47 @@
+// Checks what we send to Gemini and how we read its answers, using a pretend Gemini on this laptop.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { createGemini } from '../src/ai/gemini.ts';
+import { lena } from '../src/testers/lena.ts';
+
+let replies: [number, object][] = [], asked: Record<string, any>[] = [];
+const server = createServer(async (req, res) => {
+  let body = ''; for await (const part of req) body += part;
+  asked.push(JSON.parse(body));
+  const [status, reply] = replies.length > 1 ? replies.shift()! : replies[0]!;
+  res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(reply));
+});
+let ai: ReturnType<typeof createGemini>;
+beforeAll(async () => { await new Promise<void>((d) => server.listen(0, '127.0.0.1', d)); ai = createGemini('test-key', 'gemini-3.8-flash', `http://127.0.0.1:${(server.address() as AddressInfo).port}`); });
+beforeEach(() => { asked = []; });
+afterAll(() => { server.close(); });
+
+const answer = (...steps: object[]) => ({ id: 'i', status: 'completed', steps, usage: { total_input_tokens: 1000, total_output_tokens: 50, total_thought_tokens: 10 } });
+const think = { type: 'function_call', id: '1', name: 'think_aloud', arguments: { thought: 'A calendar.', mood: 'calm', finished: false } };
+const click = { type: 'function_call', id: '2', name: 'click', arguments: { x: 476, y: 261, intent: 'pick' } };
+const question = { task: 'Book', tester: lena, screenshot: Buffer.from('png'), past: [], pageUrl: 'http://x/' };
+
+it('sends the picture and the tools, and keeps nothing at Google', async () => {
+  replies = [[200, answer(think, click)]];
+  expect(await ai.nextStep(question)).toEqual({ thought: 'A calendar.', mood: 'calm', finished: false, action: { name: 'click', x: 476, y: 261 }, needsPerson: null, usage: { inputTokens: 1000, outputTokens: 60 } });
+  expect(asked[0]).toMatchObject({ model: 'gemini-3.8-flash', store: false, tools: [{ type: 'computer_use', environment: 'browser' }, { name: 'think_aloud' }] });
+  expect(asked[0]!.input[1]).toEqual({ type: 'image', data: Buffer.from('png').toString('base64'), mime_type: 'image/png' });
+});
+it('asks once more after a bad answer, and counts the cost of both', async () => {
+  replies = [[200, answer(click)], [200, answer(think, click)]];
+  expect((await ai.nextStep(question)).usage).toEqual({ inputTokens: 2000, outputTokens: 120 });
+  replies = [[200, answer(click)]];
+  await expect(ai.nextStep(question)).rejects.toMatchObject({ usage: { inputTokens: 2000, outputTokens: 120 } });
+});
+it('reads the problem list', async () => {
+  const list = { problems: [{ title: 'Pale button', why: 'Hard to see.', seriousness: 'serious', steps: [7] }] };
+  replies = [[200, answer({ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(list) }] })]];
+  expect((await ai.findProblems({ task: 'Book', tester: lena, steps: [], screenshots: [], ending: 'x' })).problems).toEqual(list.problems);
+});
+it('explains a bad key and a used-up limit in plain words', async () => {
+  replies = [[401, { error: { code: 401, message: 'bad key' } }]];
+  await expect(ai.nextStep(question)).rejects.toThrow(/didn't accept the key/);
+  replies = [[429, { error: { code: 429, message: 'quota' } }]];
+  await expect(ai.nextStep(question)).rejects.toThrow(/usage limit/);
+});
