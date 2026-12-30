@@ -18,12 +18,17 @@ export function Cursor({ id, name, flip = false }: { id: TesterId; name: string;
   );
 }
 
-export const StuckMark = ({ name, flip = false, low = false }: { name: string; flip?: boolean; low?: boolean }) => (
-  <>
+export const Burst = () => (
     <svg width="136" height="136" viewBox="-68 -68 136 136" style={{ position: 'absolute', left: -68, top: -68, maxWidth: 'none' }} aria-hidden="true">
       <path fillRule="evenodd" fill="#FFD12E" stroke="#0F1A4A" strokeWidth="3" d="M0-62L12-46L31-54L34-34L54-31L46-12L62 0L46 12L54 31L34 34L31 54L12 46L0 62L-12 46L-31 54L-34 34L-54 31L-46 12L-62 0L-46-12L-54-31L-34-34L-31-54L-12-46zM0-34A34 34 0 1 0 0 34A34 34 0 1 0 0-34z" />
       <circle cx="3" cy="3" r="41" fill="none" stroke="#1B45C4" strokeWidth="6" />
     </svg>
+);
+export const Ring = () => <svg width="104" height="104" viewBox="-52 -52 104 104" style={{ position: 'absolute', left: -52, top: -52, maxWidth: 'none' }} aria-hidden="true"><circle r="38" fill="none" stroke="#0F1A4A" strokeWidth="16" /><circle r="38" fill="none" stroke="#FFD12E" strokeWidth="9" /></svg>;
+
+export const StuckMark = ({ name, flip = false, low = false }: { name: string; flip?: boolean; low?: boolean }) => (
+  <>
+    <Burst />
     <b style={{ position: 'absolute', ...(flip ? { right: 36 } : { left: 36 }), top: low ? 48 : -72, background: '#0F1A4A', color: '#fff', padding: '1px 10px', fontSize: 18, lineHeight: '25px', fontWeight: 800, whiteSpace: 'nowrap', transform: 'rotate(-3deg)' }}>{name} is stuck</b>
   </>
 );

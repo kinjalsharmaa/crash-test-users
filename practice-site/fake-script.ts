@@ -94,7 +94,7 @@ export const fakeProblems: Record<string, Problem[]> = {
 
 // The written report. "match" finds the problems above that belong together.
 const page = (body: string) => `<div style="font:16px/1.4 system-ui;color:#12292d;padding:28px">${body}</div>`;
-const seat = (chosen: boolean) => `<span style="display:inline-grid;place-items:center;width:54px;height:46px;margin:0 8px 8px 0;border-radius:12px 12px 5px 5px;font-weight:700;${chosen ? 'background:#0b5a5e;color:#fff">✓' : 'background:#cfe3e3">'}</span>`;
+const seat = (chosen: boolean) => `<span style="display:inline-grid;vertical-align:top;place-items:center;width:54px;height:46px;margin:0 8px 8px 0;border-radius:12px 12px 5px 5px;font-weight:700;${chosen ? 'background:#0b5a5e;color:#fff">✓' : 'background:#cfe3e3">'}</span>`;
 const seats = (chosen: boolean) => page(`<h2 style="margin:0 0 16px">Choose seats</h2>${seat(false)}${seat(false)}${seat(chosen)}${seat(chosen)}${seat(false)}<p style="margin:14px 0 0;font-weight:700">${chosen ? 'Seats E4 and E5 chosen' : '&nbsp;'}</p>`);
 const next = (style: string) => page(`<h2 style="margin:0 0 4px">Total £20.50</h2><p style="margin:0 0 18px">Includes a £1.50 booking fee.</p><button style="font:inherit;padding:14px 34px;border-radius:8px;${style}">Continue</button>`);
 const ticket = (name: string, note: string) => page(`<h2 style="margin:0 0 14px">Tickets</h2><div style="border-bottom:1px solid #9cb3b5;padding:12px 0"><b>${name}</b> £7.00${note && `<br>${note}`}</div>`);

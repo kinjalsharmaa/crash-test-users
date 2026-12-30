@@ -5,25 +5,25 @@ import Link from 'next/link';
 import { hasEnded } from '../data/types.ts';
 import { useLiveTest } from '../data/use-live-test.ts';
 import { endingTitle } from './endings.ts';
+import type { TesterId } from './Guy.tsx';
 import { LiveScreen } from './LiveScreen.tsx';
+import { list } from './report-words.ts';
+import { testers } from '../testers/index.ts';
+import { cantShow } from './cant-show.tsx';
 import { StateScreen } from './StateScreen.tsx';
 
 export function LiveTest({ id }: { id: string }) {
   const { data, state, offline, ask } = useLiveTest(id);
   const [long, setLong] = useState(false);
-  const waiting = data?.run.status === 'waiting';
+  const waiting = data?.runs.every((r) => r.status === 'waiting');
   useEffect(() => { if (!waiting) return setLong(false); const t = setTimeout(() => setLong(true), 8000); return () => clearTimeout(t); }, [waiting]);
-  const newTest = <Link className="btn p big" href="/new">Start a test</Link>;
 
-  if (state === 'no_setup') return <StateScreen kind="error" title="Nearly there" line="Add your Supabase keys to .env.local, then start the app again." who="aarav" />;
-  if (state === 'missing') return <StateScreen kind="empty" title="No test here" line="It may belong to someone else." who="rosa">{newTest}</StateScreen>;
-  if (!data) return offline
-    ? <StateScreen kind="error" title="You’re offline" line="Your test is safe. Still trying." who="lena" />
-    : <StateScreen kind="loading" title="Opening the test" who="mei" />;
-  if (data.run.looking_at === 0 && data.steps.length === 0) {
-    if (hasEnded(data.run.status)) return <StateScreen kind="error" title={endingTitle(data.run, 'Lena')} line={data.run.message ?? undefined} who="omar">{newTest}</StateScreen>;
+  if (!data || state === 'old_setup') return cantShow(state, offline);
+  const { runs } = data, first = runs[0]!, name = testers[first.tester]!.name;
+  if (runs.every((r) => r.looking_at === 0) && data.steps.length === 0) {
+    if (runs.every((r) => hasEnded(r.status))) return <StateScreen kind="error" title={endingTitle(first, name)} line={first.message ?? undefined} who="omar"><Link className="btn p big" href="/new">Start a test</Link></StateScreen>;
     return (
-      <StateScreen kind="loading" title="Lena’s on her way" line={offline ? 'You’re offline. Still trying.' : long && waiting ? 'Still waiting. Is the worker running?' : waiting ? 'Waiting for a turn' : 'Opening the site'} who="lena">
+      <StateScreen kind="loading" title={runs.length === 1 ? `${name}’s on the way` : 'They’re on their way'} line={offline ? 'You’re offline. Still trying.' : long && waiting ? 'Still waiting. Is the worker running?' : waiting ? 'Waiting for a turn' : `${list(runs.filter((r) => r.status === 'running').map((r) => testers[r.tester]!.name)) || name} first`} who={first.tester as TesterId}>
         <button className="btn" onClick={() => void ask('stop')}>Cancel</button>
       </StateScreen>
     );

@@ -5,14 +5,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './browser-db.ts';
 import { must } from './must.ts';
-import { hasEnded, type ProblemRow, type RunRow, type StepRow, type TestRow } from './types.ts';
+import { hasEnded, type CheckRow, type FindingRow, type ProblemRow, type RunRow, type StepRow, type TestRow } from './types.ts';
 
-export type LiveTest = { test: TestRow; run: RunRow; steps: StepRow[]; problems: ProblemRow[] };
+export type LiveTest = { test: TestRow; runs: RunRow[]; steps: StepRow[]; problems: ProblemRow[]; findings: FindingRow[]; checks: CheckRow[] };
 const askAgainMs = 3000;
 
 export function useLiveTest(id: string) {
   const [data, setData] = useState<LiveTest | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'no_setup'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'no_setup' | 'old_setup'>('loading');
   const [offline, setOffline] = useState(false);
   const again = useRef<() => void>(() => {});
 
@@ -31,16 +31,16 @@ export function useLiveTest(id: string) {
         if (!(await d.auth.getSession()).data.session) { setState('missing'); ended = true; return; }
         const of = (table: string) => d.from(table).select('*').eq('test_id', id);
         const [test] = await must<TestRow[]>(d.from('tests').select('*').eq('id', id));
-        // The run comes first: if it says "ended", every step is already saved.
-        const [run] = test ? await must<RunRow[]>(of('tester_runs')) : [];
+        // The test and its runs come first: if they say "ended", every step and the report are already saved.
+        const runs = test ? await must<RunRow[]>(of('tester_runs').order('created_at')) : [];
         if (gone) return;
-        if (!test || !run) { setState('missing'); ended = true; return; }
-        const [steps, problems] = await Promise.all([must<StepRow[]>(of('steps').order('n')), must<ProblemRow[]>(of('problems').order('id'))]);
+        if (!test || !runs.length) { setState('missing'); ended = true; return; }
+        const [steps, problems, findings, checks] = await Promise.all([must<StepRow[]>(of('steps').order('n')), must<ProblemRow[]>(of('problems').order('id')), must<FindingRow[]>(of('findings').order('place')), must<CheckRow[]>(of('checks').order('id'))]);
         if (gone) return;
-        ended = hasEnded(run.status);
-        setData({ test, run, steps, problems }); setState('ready'); setOffline(false);
+        ended = test.report === 'ready' && runs.every((r) => hasEnded(r.status));
+        setData({ test, runs, steps, problems, findings, checks }); setState('ready'); setOffline(false);
       } catch (error) {
-        if (/uuid/.test(String(error))) { setState('missing'); ended = true; } else setOffline(true);
+        if (/uuid/.test(String(error))) { setState('missing'); ended = true; } else if (/schema cache|does not exist/.test(String(error))) setState('old_setup'); else setOffline(true);
       } finally {
         busy = false;
         if (missed) { missed = false; void load(); } else if (!ended && !gone) timer = setTimeout(load, askAgainMs);
@@ -50,7 +50,7 @@ export function useLiveTest(id: string) {
     void load();
 
     const channel = d.channel(`test-${id}`);
-    for (const table of ['tester_runs', 'steps', 'problems']) channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `test_id=eq.${id}` }, () => void load());
+    for (const table of ['tests', 'tester_runs', 'steps', 'problems']) channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `${table === 'tests' ? 'id' : 'test_id'}=eq.${id}` }, () => void load());
     channel.subscribe();
     addEventListener('online', again.current);
     return () => { gone = true; clearTimeout(timer); removeEventListener('online', again.current); void d.removeChannel(channel); };

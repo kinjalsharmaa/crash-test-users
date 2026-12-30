@@ -5,13 +5,15 @@ import { useRouter } from 'next/navigation';
 import { demoTask, startTest } from '../data/browser-db.ts';
 import { practiceName } from '../data/types.ts';
 
+const everyone = ['rosa', 'omar', 'aarav', 'lena', 'mei']; // the order they go in
+
 export function DemoButton({ className, children }: { className?: string; children: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const go = async () => {
     setBusy(true); setProblem('');
-    const r = await startTest('demo', practiceName, demoTask, true);
+    const r = await startTest('demo', practiceName, demoTask, true, everyone);
     if (r.ok) return router.push(`/test/${r.testId}`);
     if (r.openTest) return router.push(`/test/${r.openTest}`);
     setBusy(false); setProblem(r.message);
