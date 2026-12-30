@@ -28,6 +28,7 @@ export async function checkAccess(o: { link: string; allowLocal?: string; screen
     const page = browser.page();
     if (await openSite(page, link, limits.pageLoadMs)) return null;
     await page.waitForTimeout(limits.settleMs);
+    await browser.quiet(limits.pageQuietMs);
     await page.evaluate(await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8'));
     const late = new Promise<null>((done) => { timer = setTimeout(() => done(null), 20_000); });
     const found = await Promise.race([late, page.evaluate(async () => (await (window as unknown as { axe: { run: (o: object) => Promise<{ violations: Violation[] }> } }).axe.run({ resultTypes: ['violations'] })).violations)]);

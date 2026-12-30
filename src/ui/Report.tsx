@@ -17,7 +17,7 @@ export const Report = ({ id }: { id: string }) => <ReportFrame id={id}>{(data) =
 
 function Pages({ data }: { data: LiveTest }) {
   const { test, runs, findings, checks } = data, home = `/test/${test.id}`;
-  const { finished, stuck, stopped, cutShort } = sortResults(runs), others = [...stuck, ...stopped];
+  const { counted, finished, stuck, stopped, cutShort } = sortResults(runs), others = [...stuck, ...stopped];
   const problems = findings.map((f) => ({ ...f, proofs: proofsOf(f, data) })).filter((f) => f.proofs.length > 0); // no proof, no problem
   const big = problems.filter((p) => p.seriousness === 'serious').slice(0, 2), rest = problems.filter((p) => !big.includes(p));
   const who = (p: (typeof problems)[number]) => list([...new Set(p.proofs.map((q) => q.name))]);
@@ -41,8 +41,8 @@ function Pages({ data }: { data: LiveTest }) {
       </div></section>
 
       <section className="part"><div className="w">
-        <h2 className="h2 mb-8">{problems.length ? `${plural(problems.length, 'problem')}${problems.length > 1 ? ', worst first' : ''}` : 'No problems found'}</h2>
-        {!problems.length && <p className="text-xl">That doesn’t mean there are none.</p>}
+        <h2 className="h2 mb-8">{problems.length ? `${plural(problems.length, 'problem')}${problems.length > 1 ? ', worst first' : ''}` : counted.length ? 'No problems found' : 'No result yet'}</h2>
+        {!problems.length && <p className="text-xl">{counted.length ? 'That doesn’t mean there are none.' : 'No tester got to finish a visit.'}</p>}
         {test.report_note && <p className="mb-6 text-lg font-semibold" role="status">{test.report_note}</p>}
         {big.map((p, i) => (
           <article key={p.id} className="ser">

@@ -54,21 +54,22 @@ try {
     onNote: (note) => console.log(`    (${note})`),
     onStep: (s) => console.log(`${String(s.n).padStart(2)}. [${s.mood}] "${s.thought}"\n    ${s.did}${s.pageChanged || s.did.startsWith('stopped') || s.did === 'finished' ? '' : '  (nothing changed)'}`),
   });
+  const cutOff = r.reason === 'ai_error' || r.reason === 'ai_limit';
   console.log(`\n${r.result.toUpperCase()}: ${r.message}`);
   console.log(`${r.steps.length} steps, ${r.seconds} seconds, about $${r.costUsd.toFixed(3)} (${r.usage.inputTokens} tokens in, ${r.usage.outputTokens} out)`);
   if (r.blockedHosts.length) console.log(`Blocked private addresses: ${r.blockedHosts.join(', ')}`);
 
   if (r.problemsError) console.log(`\nThe problem list failed: ${r.problemsError}`);
-  else if (r.steps.length && r.reason !== 'ai_error') {
+  else if (r.steps.length && !cutOff) {
     console.log(`\nProblems ${tester.name} reported: ${r.problems.length}${r.droppedProblems ? ` (${r.droppedProblems} dropped, no proof)` : ''}`);
     for (const p of r.problems) console.log(`  [${p.seriousness}] ${p.title} (steps ${p.steps.join(', ')})\n      ${p.why}`);
   }
-  if (r.reason === 'ai_error') console.log('This run is incomplete, so it does not count as a result.');
+  if (cutOff) console.log('This run is incomplete, so it does not count as a result.');
   else if (v.practice && !r.problemsError && r.steps.length) {
     const marks = markAgainstAnswers(r.problems), found = marks.filter((m) => m.foundBy).length;
     console.log(`\nPlanted problems found: ${found} of ${marks.length}${v.fake ? ' (scripted, so this proves nothing about the AI)' : ''}`);
     for (const m of marks) console.log(`  ${m.foundBy ? 'found ' : 'missed'}  ${m.planted.what}${m.foundBy ? `  <-  "${m.foundBy}"` : ''}`);
   }
   if (r.steps.length) console.log(`\nScreenshots and steps: ${relative('.', folder)}\n`);
-  if (r.reason === 'ai_error') process.exitCode = 1;
+  if (cutOff) process.exitCode = 1;
 } finally { await site?.close(); }

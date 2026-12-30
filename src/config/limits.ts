@@ -14,6 +14,7 @@ export const limits = {
 
   pageLoadMs: 20_000,        // slower than this: "too slow"
   settleMs: 700,             // wait after an action so the page can react
+  pageQuietMs: 5_000,        // then wait up to this long for the page to finish loading
   lastSteps: 5,              // how many past steps the AI is reminded of
   maxTypedLetters: 120,
   newScreenShare: 0.4,       // more than this much of the page changed: count it as a new screen

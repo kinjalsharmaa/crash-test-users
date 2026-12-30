@@ -58,6 +58,12 @@ Rules:
 - Never sign in, create an account, pay, send, post, upload or download. Stop just before a final pay, send or submit button and say finished.
 - Never enter real personal details. Never try to solve a CAPTCHA or get past a check for robots.`;
 
+/** Gemini says how long to wait, like "retry in 15h20m28s". We round up to whole hours. */
+function usedUp(detail: string): AIError {
+  const hours = Number(/retry in (\d+)h/.exec(detail)?.[1] ?? 0) + 1;
+  const when = /retry in \d/.test(detail) ? `Try again in about ${hours === 1 ? 'an hour' : `${hours} hours`}.` : 'Try again tomorrow.';
+  return Object.assign(new AIError(`Today's Gemini allowance is used up. ${when}`), { usedUp: true });
+}
 const history = (past: StepQuestion['past']) => past.map((s) =>
   `${s.n}. You thought: "${s.thought}" (${s.mood}). You did: ${s.did}.`).join('\n');
 
@@ -81,7 +87,7 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
       const detail = error instanceof Error ? error.message.slice(0, 300) : String(error);
       if (status === 401 || status === 403) throw new AIError(`Gemini didn't accept the key. Check GEMINI_API_KEY in .env.local. (${detail})`);
       if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`, undefined, true);
-      if (status === 429 && /per day/i.test(detail)) throw new AIError(`Today's Gemini allowance is used up. (${detail})`);
+      if (status === 429 && /per day/i.test(detail)) throw usedUp(detail);
       if (status === 429) throw new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`);
       if (status === 400 && /safety/i.test(detail)) throw new AIError("Gemini's safety check blocked this step, so the test stopped. It can be wrong about harmless pages.");
       if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.', undefined, true);

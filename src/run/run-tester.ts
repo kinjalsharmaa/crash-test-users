@@ -19,7 +19,7 @@ export type SavedStep = {
   pageChanged: boolean; pageUrl: string; screenshot: string; seconds: number;
   view: number; // which screen this was: it goes up when the tester moves to another page or scrolls
 };
-export type Reason = 'task_done' | 'final_step' | 'stuck' | 'step_limit' | 'time_limit' | 'spend_limit' | 'needs_person' | 'user_stopped' | 'ai_error' | LinkProblem | SiteProblem;
+export type Reason = 'task_done' | 'final_step' | 'stuck' | 'step_limit' | 'time_limit' | 'spend_limit' | 'needs_person' | 'user_stopped' | 'ai_error' | 'ai_limit' | LinkProblem | SiteProblem;
 export type RunResult = {
   tester: string; task: string; link: string; ai: string; result: 'finished' | 'stuck' | 'stopped'; reason: Reason; message: string;
   steps: SavedStep[]; problems: Problem[]; droppedProblems: number; problemsError: string | null; blockedHosts: string[]; seconds: number; usage: Usage; costUsd: number;
@@ -99,6 +99,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
       // The gate also says no to names that don't exist, so check that it really blocked something.
       if (problem) return siteStop(problem === 'blocked_link' && !gate.blocked.length ? 'not_found' : problem);
       await browser.page().waitForTimeout(o.limits.settleMs);
+      await orStop(browser.quiet(o.limits.pageQuietMs)); // many sites fetch their content after they open
       let picture = await browser.page().screenshot({ caret: 'hide' }), view = 1;
 
       while (true) {
@@ -143,6 +144,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
         const after = browser.page();
         await after.waitForLoadState('domcontentloaded', { timeout: 10_000 }).catch(() => {});
         await inTime(after.waitForTimeout(o.limits.settleMs));
+        await inTime(browser.quiet(o.limits.pageQuietMs));
         const next = await inTime(after.screenshot({ caret: 'hide' }));
         const changed = shareChanged(picture, next);
         save(did, point, changed > 0);
@@ -164,13 +166,13 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
   try { end = await visit(); } catch (error) {
     if (error instanceof Stopped) end = stop('user_stopped', 'You stopped the test.');
     else if (error instanceof TimeUp) end = stop('time_limit', `Ran out of time after ${Math.round(o.limits.maxMs / 1000)} seconds.`);
-    else if (error instanceof AIError) { spend(error.usage); end = stop('ai_error', error.message); }
+    else if (error instanceof AIError) { spend(error.usage); end = stop(error.usedUp ? 'ai_limit' : 'ai_error', error.message); }
     else throw error;
   }
 
   // Ask what went wrong, then keep only problems that point to real saved steps.
   let problems: Problem[] = [], droppedProblems = 0, problemsError: string | null = null;
-  if (steps.length && end.reason !== 'ai_error' && end.reason !== 'user_stopped' && end.reason !== 'spend_limit') {
+  if (steps.length && end.reason !== 'ai_error' && end.reason !== 'ai_limit' && end.reason !== 'user_stopped' && end.reason !== 'spend_limit') {
     const show = steps.filter((s) => s.mood !== 'calm' || !s.pageChanged).slice(-6).map((s) => ({ n: s.n, png: pictures.get(s.n)! }));
     try {
       const found = await askAI(() => o.ai.findProblems({ task: o.task, tester: o.tester, steps: past(), screenshots: show, ending: end.message }));

@@ -67,5 +67,6 @@ export interface TesterAI {
 export class AIError extends Error {
   usage: Usage;
   temporary: boolean; // true when trying again soon may work
+  usedUp = false;     // true when the day's allowance is gone, so nobody else needs to try today
   constructor(message: string, usage: Usage = { inputTokens: 0, outputTokens: 0 }, temporary = false) { super(message); this.usage = usage; this.temporary = temporary; }
 }

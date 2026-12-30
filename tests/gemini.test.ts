@@ -57,7 +57,9 @@ it('explains a bad key and a used-up limit in plain words', async () => {
   replies = [[429, { error: { code: 429, message: 'quota' } }]];
   await expect(ai.nextStep(question)).rejects.toThrow(/usage limit/);
   replies = [[429, { error: { message: 'Rate limit exceeded (limit: 20 requests per day on Free Tier).' } }]];
-  await expect(ai.nextStep(question)).rejects.toThrow(/Today's Gemini allowance/);
+  await expect(ai.nextStep(question)).rejects.toMatchObject({ usedUp: true, message: "Today's Gemini allowance is used up. Try again tomorrow." });
+  replies = [[429, { error: { message: 'Rate limit exceeded (limit: 20 requests per day on Free Tier). Please retry in 15h20m28s or upgrade.' } }]];
+  await expect(ai.nextStep(question)).rejects.toMatchObject({ usedUp: true, message: "Today's Gemini allowance is used up. Try again in about 16 hours." });
   replies = [[503, { error: { code: 'service_unavailable', message: 'high demand' } }]];
   await expect(ai.nextStep(question)).rejects.toThrow(/too busy/);
 });

@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PNG } from 'pngjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeAI, type ScriptLine } from '../src/ai/fake.ts';
 import { AIError } from '../src/ai/types.ts';
@@ -29,6 +30,7 @@ const oddPages: Record<string, () => [number, Record<string, string>, string]> =
   '/file': () => [200, { 'content-type': 'application/pdf' }, '%PDF-1.4'],
   '/frame': () => [200, { 'content-type': 'text/html' }, form('<iframe src="/pay" style="border:0;position:absolute;left:100px;top:100px;width:300px;height:200px"></iframe>')],
   '/wide': () => [200, { 'content-type': 'text/html' }, '<!doctype html><title>t</title><meta name=viewport content="width=device-width"><body style="margin:0;width:1200px;height:2600px"><button style="position:absolute;left:800px;top:300px;width:200px;height:100px" onclick="this.textContent=\'Yes\'">Wide</button>'],
+  '/late': () => [200, { 'content-type': 'text/html' }, form('Loading<script>setTimeout(() => fetch("/slow").then((r) => r.text()).then((t) => { document.body.innerHTML = t; }), 100)</script>')],
   '/pay': () => [200, { 'content-type': 'text/html' }, form('<button style="position:absolute;left:20px;top:20px;width:200px;height:60px">Pay now</button>')],
 };
 let secretServer: Server;
@@ -40,7 +42,7 @@ beforeAll(async () => {
   secretServer = createServer((_, res) => { secretVisits++; res.end('secret'); });
   secretServer.on('upgrade', (_, s) => { secretVisits++; s.destroy(); });
   await new Promise<void>((d) => secretServer.listen(0, '127.0.0.1', d));
-  odd = createServer((req, res) => { const p = oddPages[req.url ?? '']; if (!p) return void res.writeHead(404).end(); const [s, h, b] = p(); res.writeHead(s, h).end(b); });
+  odd = createServer((req, res) => { if (req.url === '/slow') return void setTimeout(() => res.end('<div style="height:700px;background:#00f">Ready</div>'), 1500); const p = oddPages[req.url ?? '']; if (!p) return void res.writeHead(404).end(); const [s, h, b] = p(); res.writeHead(s, h).end(b); });
   await new Promise<void>((d) => odd.listen(0, '127.0.0.1', d));
   oddHost = `127.0.0.1:${(odd.address() as AddressInfo).port}`;
 });
@@ -87,6 +89,16 @@ describe.concurrent('a whole run', () => {
     const fast = { ...quick, aiRetryWaitMs: 10 };
     expect(await run([], { ai: busy(2), limits: fast })).toMatchObject({ result: 'finished' });
     expect(await run([], { ai: busy(3), limits: fast })).toMatchObject({ result: 'stopped', reason: 'ai_error' });
+  });
+  it('waits for content that arrives late, before the first look', async () => {
+    let first: Buffer | undefined;
+    await oddRun('/late', undefined, { onLook: (_, picture) => { first ??= picture; } });
+    const { data, width } = PNG.sync.read(first!), at = (300 * width + 300) * 4;
+    expect([...data.subarray(at, at + 3)]).toEqual([0, 0, 255]); // blue: the late part is there
+  });
+  it('says so when the AI allowance for today is gone', async () => {
+    const ai = { ...createFakeAI([]), nextStep: async () => { throw Object.assign(new AIError('Used up.'), { usedUp: true }); } };
+    expect(await run([], { ai })).toMatchObject({ result: 'stopped', reason: 'ai_limit', message: 'Used up.', problems: [] });
   });
   it('stops when the AI wants a person to confirm', async () => expect(await run([{ thought: 'x', needsPerson: 'Pays money' }])).toMatchObject({ result: 'stopped', reason: 'needs_person' }));
   it.each(['omar', 'mei', 'rosa', 'aarav'])('lets %s try it in their own way', async (id) => {

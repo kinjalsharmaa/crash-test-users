@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createFakeAI } from '../src/ai/fake.ts';
+import { AIError } from '../src/ai/types.ts';
 import { must } from '../src/data/must.ts';
-import type { CheckRow, FindingRow, ProblemRow } from '../src/data/types.ts';
+import type { CheckRow, FindingRow, ProblemRow, RunRow } from '../src/data/types.ts';
 import { workerWorld } from './support/worker-world.ts';
 
 let w: Awaited<ReturnType<typeof workerWorld>>;
@@ -28,3 +30,12 @@ it('checks the link again itself, and says when there is no key', async () => {
   expect(await w.run(test)).toMatchObject({ status: 'stopped', reason: 'no_key' });
 }, 30_000);
 
+
+it('sends nobody else in once the AI allowance for today is gone', async () => {
+  while (await w.report()); // finish the reports of the tests above first
+  const test = await w.start('practice', ['lena', 'omar', 'rosa']);
+  await w.go({ geminiKey: 'not-used', realAI: () => ({ ...createFakeAI([]), nextStep: async () => { throw Object.assign(new AIError('Used up.'), { usedUp: true }); } }) });
+  const runs = await must<RunRow[]>(w.visitor.from('tester_runs').select('*').eq('test_id', test));
+  expect(runs.map((r) => [r.status, r.reason, r.message])).toEqual(Array(3).fill(['stopped', 'ai_limit', 'Used up.']));
+  expect(await w.report()).toBe(test);
+}, 30_000);

@@ -15,7 +15,7 @@ import { testers } from '../testers/index.ts';
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-export type WorkerOptions = { db: SupabaseClient; geminiKey?: string; model: string; headless: boolean; thinkMs?: number; log?: (line: string) => void; closing?: AbortSignal };
+export type WorkerOptions = { db: SupabaseClient; geminiKey?: string; model: string; headless: boolean; thinkMs?: number; log?: (line: string) => void; closing?: AbortSignal; realAI?: () => TesterAI /* lets tests stand in for Gemini */ };
 
 /** The scripted demo. It uses no AI, and the website always labels it as scripted. */
 export function demoAI(tester: string, thinkMs: number): TesterAI {
@@ -71,7 +71,7 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
   const site = test.kind === 'site' ? null : await startPracticeSite();
   const folder = join('runs', `web-${run.id}`);
   try {
-    const ai = test.kind === 'demo' ? demoAI(tester.id, o.thinkMs ?? workerLimits.demoThinkMs) : createGemini(o.geminiKey!, o.model);
+    const ai = test.kind === 'demo' ? demoAI(tester.id, o.thinkMs ?? workerLimits.demoThinkMs) : o.realAI?.() ?? createGemini(o.geminiKey!, o.model);
     save(() => must(db.from('tester_runs').update({ ai: ai.name }).eq('id', run.id)));
     log(`${tester.name} starts: ${test.kind === 'site' ? test.link : practiceName}${test.kind === 'demo' ? ' (scripted demo)' : ''}`);
     const r = await runTester({
@@ -97,6 +97,8 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
       ...((whyStopped as Ending | null) ?? { status: r.result, reason: r.reason, message: r.message + list }),
       input_tokens: r.usage.inputTokens, output_tokens: r.usage.outputTokens, cost_usd: r.costUsd,
     });
+    // Nobody else in this test can get an answer today either, so don't send them in for nothing
+    if (r.reason === 'ai_limit') await must(db.from('tester_runs').update({ status: 'stopped', reason: 'ai_limit', message: r.message, ended_at: new Date().toISOString() }).eq('test_id', test.id).eq('status', 'waiting'));
     log(`${tester.name} ${r.result}: ${r.message} About $${r.costUsd.toFixed(3)}.`);
   } catch (error) {
     log(`${tester.name}: something broke: ${error instanceof Error ? error.stack : error}`);

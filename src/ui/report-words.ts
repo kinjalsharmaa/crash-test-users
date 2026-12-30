@@ -15,7 +15,7 @@ export function sortResults<T extends Result>(runs: T[]) {
 }
 export function headline(runs: Result[]): string {
   const { counted, finished, stuck, stopped } = sortResults(runs), all = counted.length;
-  if (!all) return runs.some((r) => r.reason === 'user_stopped') ? 'You stopped the test.' : 'No result this time.';
+  if (!all) return runs.some((r) => r.reason === 'user_stopped') ? 'You stopped the test.' : runs.some((r) => r.reason === 'ai_limit') ? 'Out of AI for today.' : 'No result this time.';
   const parts = [];
   if (all === 1 && finished.length) return `${nameOf(finished[0]!)} finished.`;
   if (all > 1) parts.push(finished.length === all ? (all === 2 ? 'Both testers finished.' : `All ${all} testers finished.`) : finished.length ? `${finished.length} of ${all} testers finished.` : `None of the ${all} testers finished.`);

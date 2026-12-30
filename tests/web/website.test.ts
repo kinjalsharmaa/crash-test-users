@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { createClient } from '@supabase/supabase-js';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createFakeAI } from '../../src/ai/fake.ts';
+import { AIError } from '../../src/ai/types.ts';
 import { must } from '../../src/data/must.ts';
 import type { RunRow, TestRow } from '../../src/data/types.ts';
 import { doReport } from '../../src/worker/do-report.ts';
@@ -14,6 +16,7 @@ import { startFakeSupabase, testKeys } from '../support/fake-supabase.ts';
 
 const site = 'http://localhost:3101', shots = process.env.SHOTS; // SHOTS=<folder> also saves pictures
 let s: Awaited<ReturnType<typeof startFakeSupabase>>, web: ChildProcess, browser: Browser, axe: string, working = true;
+const noneLeft = () => ({ ...createFakeAI([]), nextStep: async () => { throw Object.assign(new AIError('Today’s allowance is used up. Try again in about 16 hours.'), { usedUp: true }); } }); // only non-demo tests get this AI
 const loops: Promise<void>[] = [], crashes: string[] = [];
 
 beforeAll(async () => {
@@ -28,7 +31,7 @@ beforeAll(async () => {
       const [test] = await must<TestRow[]>(db.rpc('take_report')).catch(() => []);
       if (test) { await doReport(test, { db, model: 'none', headless: true }); continue; }
       const [run] = await must<RunRow[]>(db.rpc('take_next_run')).catch(() => []);
-      if (run) await doRun(run, { db, model: 'none', headless: true, thinkMs: 600 }).catch(() => {}); else await new Promise((d) => setTimeout(d, 300));
+      if (run) await doRun(run, { db, model: 'none', headless: true, thinkMs: 600, geminiKey: 'not-used', realAI: noneLeft }).catch(() => {}); else await new Promise((d) => setTimeout(d, 300));
     }
   })());
 }, 60_000);
@@ -119,6 +122,18 @@ describe.concurrent('the website', () => {
     for (const [name, path] of [['report', '/report'], ['problem', '/problem/1'], ['replay', '/replay']]) { await page.goto(home + path); await page.locator('img').first().waitFor(); await page.waitForTimeout(700); await check(page, `${name} at 1024`); await shot(page, `tablet-${name}`); }
     for (const path of ['', '/report', '/problem/1', '/replay']) { const stranger = await open('/new'); await stranger.goto(home + path); await stranger.getByRole('heading', { name: 'No test here' }).waitFor({ timeout: 10_000 }); await stranger.context().close(); }
   }, 240_000);
+
+  it('says plainly when the AI allowance for today is gone', async () => {
+    const page = await open('/new'); await page.getByRole('button', { name: 'Use our practice site' }).click();
+    await page.getByRole('checkbox', { name: /Rosa/ }).focus(); await page.keyboard.press('Space');
+    await page.getByRole('button', { name: 'Send in the testers' }).click(); await page.waitForURL(/\/test\//);
+    await page.getByRole('heading', { name: 'Out of AI for today.' }).waitFor({ timeout: 40_000 });
+    await page.getByRole('link', { name: 'See the report' }).waitFor({ timeout: 40_000 });
+    const card = await page.locator('.end p').innerText();
+    expect(card).toContain('Try again in about 16 hours.'); expect(card).not.toContain('0 problems');
+    await check(page, 'out of AI'); await shot(page, 'live-no-ai');
+    await page.getByRole('link', { name: 'See the report' }).click(); await page.getByRole('heading', { name: 'Out of AI for today.' }).waitFor(); await page.getByRole('heading', { name: 'No result yet' }).waitFor(); await check(page, 'report without AI'); await shot(page, 'report-no-ai');
+  }, 100_000);
 
   it('pauses, plays and stops with only a keyboard, on a phone', async () => {
     const page = await open('/new', { width: 390, height: 844 }); await demo(page);
