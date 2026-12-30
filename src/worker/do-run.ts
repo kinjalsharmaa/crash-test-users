@@ -2,7 +2,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fakeProblems, fakeScript } from '../../practice-site/fake-script.ts';
+import { fakeProblems, fakeReport, fakeScripts } from '../../practice-site/fake-script.ts';
 import { startPracticeSite } from '../../practice-site/server.ts';
 import { createFakeAI } from '../ai/fake.ts';
 import { createGemini } from '../ai/gemini.ts';
@@ -18,8 +18,8 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 export type WorkerOptions = { db: SupabaseClient; geminiKey?: string; model: string; headless: boolean; thinkMs?: number; log?: (line: string) => void; closing?: AbortSignal };
 
 /** The scripted demo. It uses no AI, and the website always labels it as scripted. */
-function demoAI(thinkMs: number): TesterAI {
-  const ai = createFakeAI(fakeScript, fakeProblems);
+export function demoAI(tester: string, thinkMs: number): TesterAI {
+  const ai = createFakeAI(fakeScripts[tester] ?? [], fakeProblems[tester], fakeReport);
   return { ...ai, name: 'scripted demo', nextStep: async (q) => { await wait(thinkMs); return ai.nextStep(q); } };
 }
 
@@ -71,7 +71,7 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
   const site = test.kind === 'site' ? null : await startPracticeSite();
   const folder = join('runs', `web-${run.id}`);
   try {
-    const ai = test.kind === 'demo' ? demoAI(o.thinkMs ?? workerLimits.demoThinkMs) : createGemini(o.geminiKey!, o.model);
+    const ai = test.kind === 'demo' ? demoAI(tester.id, o.thinkMs ?? workerLimits.demoThinkMs) : createGemini(o.geminiKey!, o.model);
     save(() => must(db.from('tester_runs').update({ ai: ai.name }).eq('id', run.id)));
     log(`${tester.name} starts: ${test.kind === 'site' ? test.link : practiceName}${test.kind === 'demo' ? ' (scripted demo)' : ''}`);
     const r = await runTester({
@@ -83,10 +83,10 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
         await must(db.from('tester_runs').update({ looking_at: n }).eq('id', run.id));
       }),
       onStep: (s) => {
-        log(`  ${s.n}. [${s.mood}] ${s.thought} -> ${s.did}`);
+        log(`  ${tester.name} ${s.n}. [${s.mood}] ${s.thought} -> ${s.did}`);
         save(() => must(db.from('steps').upsert({
           test_id: test.id, run_id: run.id, n: s.n, thought: s.thought, mood: s.mood, did: s.did, x: s.point?.x ?? null, y: s.point?.y ?? null,
-          page_changed: s.pageChanged, page_url: site ? practiceName : s.pageUrl, seconds: s.seconds,
+          page_changed: s.pageChanged, page_url: site ? practiceName : s.pageUrl, seconds: s.seconds, view: s.view,
         }, { onConflict: 'run_id,n' })));
       },
     });
@@ -99,7 +99,7 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
     });
     log(`${tester.name} ${r.result}: ${r.message} About $${r.costUsd.toFixed(3)}.`);
   } catch (error) {
-    log(`Something broke: ${error instanceof Error ? error.stack : error}`);
+    log(`${tester.name}: something broke: ${error instanceof Error ? error.stack : error}`);
     await saving;
     await end({ status: 'stopped', reason: 'broke', message: 'Something broke on our side. What was saved is still here.' }).catch(() => {});
   } finally {

@@ -77,6 +77,7 @@ export async function startFakeSupabase(port = 0) {
       await d.as(role, uid, `update ${table} set ${set}${filters(q, values)}`, values);
       return send(204);
     }
+    if (req.method === 'DELETE') { await d.as(role, uid, `delete from ${table}${filters(q, values)}`, values); return send(204); }
     const rows = [body()].flat() as Record<string, unknown>[];
     for (const row of rows) {
       const keys = Object.keys(row), clash = q.get('on_conflict')?.split(',').map(name).join(', ');

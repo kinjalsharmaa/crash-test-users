@@ -22,10 +22,10 @@ const worker = createClient(url, secret, noSave), visitor = createClient(url, op
 const users: string[] = [];
 const finish = async () => { for (const id of users) { const { error } = await worker.auth.admin.deleteUser(id); if (error) console.log(`  note  Could not delete a pretend visitor: ${error.message}`); } };
 try {
-  await must(worker.from('tests').select('id').limit(1)).catch((e) => {
+  await must(worker.from('findings').select('id').limit(1)).catch((e) => {
     if (/fetch failed/i.test(text(e))) stop('Can’t reach your project', 'Check NEXT_PUBLIC_SUPABASE_URL, and that the project isn’t paused.');
     if (/api key|jwt/i.test(text(e))) stop('The secret key was refused', 'Copy SUPABASE_SECRET_KEY again.');
-    stop('The database isn’t set up', `Run supabase/setup.sql in the SQL Editor. (${text(e)})`);
+    stop('The database needs setting up, or an update', `Run supabase/setup.sql in the SQL Editor. (${text(e)})`);
   });
   good('The database is set up');
   for (const who of [visitor, stranger]) {
@@ -42,7 +42,7 @@ try {
     setTimeout(done, 12_000);
   });
   await ready;
-  const test = await must<string>(visitor.rpc('start_test', { p_kind: 'demo', p_link: 'setup check', p_task: 'Setup check', p_permission: true }));
+  const test = await must<string>(visitor.rpc('start_test', { p_kind: 'demo', p_link: 'setup check', p_task: 'Setup check', p_permission: true, p_testers: ['lena'] }));
   if ((await must<unknown[]>(visitor.from('tests').select('id').eq('id', test))).length !== 1) throw new Error('A visitor can’t see their own test.');
   if ((await must<unknown[]>(stranger.from('tests').select('id').eq('id', test))).length !== 0) throw new Error('A stranger can see someone else’s test. Don’t use this project yet.');
   good('Tests are private to the person who started them');

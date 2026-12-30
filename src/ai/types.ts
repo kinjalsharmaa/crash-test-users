@@ -10,7 +10,7 @@ export const actionSchema = z.discriminatedUnion('name', [
   z.object({ name: z.literal('move'), x: grid, y: grid }),
   z.object({ name: z.literal('type'), text: z.string().max(500), press_enter: z.boolean().default(false) }),
   z.object({ name: z.literal('scroll'), x: grid, y: grid, direction: z.enum(['up', 'down', 'left', 'right']), magnitude_in_pixels: z.number().min(1).max(3000).default(300) }),
-  z.object({ name: z.literal('press_key'), key: z.string().min(1).max(20) }),
+  z.object({ name: z.literal('press_key'), key: z.string().min(1).max(20), times: z.number().int().min(1).max(20).default(1) }),
   z.object({ name: z.literal('wait'), seconds: z.number().min(0).max(10).default(1) }),
   z.object({ name: z.literal('go_back') }),
   z.object({ name: z.literal('take_screenshot') }),
@@ -41,11 +41,25 @@ export const problemsSchema = z.object({
 export type Problem = z.infer<typeof problemsSchema>['problems'][number];
 export type ProblemQuestion = { task: string; tester: Tester; steps: PastStep[]; screenshots: { n: number; png: Buffer }[]; ending: string };
 
+// The report: problems that are really the same are put together, each with one suggested fix.
+export const guidelineCodes = ['1.1.1', '1.3.1', '1.3.5', '1.4.1', '1.4.3', '1.4.4', '1.4.10', '1.4.11', '1.4.13', '2.1.1', '2.1.2', '2.2.1', '2.4.1', '2.4.3', '2.4.4', '2.4.6', '2.4.7', '2.4.11', '2.5.3', '2.5.8', '3.1.3', '3.2.2', '3.2.3', '3.2.4', '3.3.1', '3.3.2', '3.3.3', '4.1.2', '4.1.3'] as const;
+export const reportSchema = z.object({
+  groups: z.array(z.object({
+    problems: z.array(z.number().int()).min(1),   // the numbers of the problems that belong together
+    title: z.string().min(1).max(80), why: z.string().min(1).max(300), fix: z.string().min(1).max(500),
+    before: z.string().max(4000), after: z.string().max(4000), // two small sketches in plain HTML
+    guidelines: z.array(z.enum(guidelineCodes)).max(3),
+  })).max(20),
+});
+export type ReportGroup = z.infer<typeof reportSchema>['groups'][number];
+export type ReportQuestion = { task: string; problems: { number: number; tester: string; title: string; why: string; seriousness: Problem['seriousness'] }[]; screenshots: { number: number; png: Buffer }[] };
+
 export interface TesterAI {
   readonly name: string;
   readonly isFake: boolean;
   nextStep(q: StepQuestion): Promise<Decision>;
   findProblems(q: ProblemQuestion): Promise<{ problems: Problem[]; usage: Usage }>;
+  writeReport(q: ReportQuestion): Promise<{ groups: ReportGroup[]; usage: Usage }>;
   costUsd(u: Usage): number;
 }
 

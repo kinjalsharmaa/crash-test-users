@@ -23,6 +23,7 @@
   "dependencies": {
     "@google/genai": "^3.12.0",
     "@supabase/supabase-js": "^2.121.0",
+    "axe-core": "^4.14.1",
     "framer-motion": "^15.0.4",
     "next": "^16.5.3",
     "playwright": "^1.66.1",
@@ -38,7 +39,6 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "axe-core": "^4.14.1",
     "concurrently": "^10.1.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.18",

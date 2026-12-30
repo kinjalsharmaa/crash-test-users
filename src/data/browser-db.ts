@@ -14,15 +14,16 @@ export function db(): SupabaseClient | null {
 export type StartResult = { ok: true; testId: string } | { ok: false; message: string; openTest?: string };
 const plain: [RegExp, string][] = [
   [/anonymous sign-ins are disabled/i, 'Turn on anonymous sign-ins in Supabase first.'],
-  [/could not find the function|schema cache/i, 'The database isn’t set up yet. Run supabase/setup.sql in Supabase.'],
+  [/could not find the function|schema cache/i, 'The database needs an update. Run supabase/setup.sql in Supabase.'],
   [/rate limit/i, 'Too many new visitors just now. Try again in an hour.'],
+  [/no_testers/, 'Choose at least one tester.'],
   [/no_permission/, 'Tick the box to send in the testers.'],
   [/check constraint/, 'Check the link and the task, then try again.'],
   [/fetch|network/i, 'Can’t connect. Check your internet and try again.'],
 ];
 
 /** Signs the visitor in quietly (no email needed), then puts their test in the queue. */
-export async function startTest(kind: TestKind, link: string, task: string, permission: boolean): Promise<StartResult> {
+export async function startTest(kind: TestKind, link: string, task: string, permission: boolean, testers: string[]): Promise<StartResult> {
   const d = db();
   if (!d) return { ok: false, message: 'Add your Supabase keys to .env.local first.' };
   try {
@@ -30,7 +31,7 @@ export async function startTest(kind: TestKind, link: string, task: string, perm
       const { error } = await d.auth.signInAnonymously();
       if (error) throw error;
     }
-    return { ok: true, testId: await must<string>(d.rpc('start_test', { p_kind: kind, p_link: link, p_task: task, p_permission: permission })) };
+    return { ok: true, testId: await must<string>(d.rpc('start_test', { p_kind: kind, p_link: link, p_task: task, p_permission: permission, p_testers: testers })) };
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     if (text.includes('already_running')) {

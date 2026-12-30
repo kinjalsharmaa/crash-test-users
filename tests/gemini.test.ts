@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createGemini } from '../src/ai/gemini.ts';
+import { aarav } from '../src/testers/aarav.ts';
 import { lena } from '../src/testers/lena.ts';
 
 let replies: [number, object][] = [], asked: Record<string, any>[] = [];
@@ -64,4 +65,21 @@ it('gives up quickly when Gemini never answers, and asks only once', async () =>
   replies = [];
   await expect(ai.nextStep(question)).rejects.toThrow(/didn't answer within 1 seconds/);
   expect(asked.length).toBe(1);
+});
+it('gives a keyboard-only tester keys and no mouse', async () => {
+  replies = [[200, answer(think, { type: 'function_call', id: '2', name: 'press_keys', arguments: { key: 'Tab', times: 5 } })]];
+  expect(await ai.nextStep({ ...question, tester: aarav })).toMatchObject({ action: { name: 'press_key', key: 'Tab', times: 5 } });
+  expect(asked[0]!.tools.map((t: { name?: string; type: string }) => t.name ?? t.type)).toEqual(['computer_use', 'press_keys', 'think_aloud']);
+  expect(asked[0]!.tools[0].excluded_predefined_functions).toEqual(expect.arrayContaining(['click', 'scroll', 'press_key']));
+  expect(asked[0]!.system_instruction).toContain('You only have a keyboard');
+});
+it('asks once for the whole report, and refuses an answer in the wrong shape', async () => {
+  const group = { problems: [1], title: 'Seats look free', why: 'w', fix: 'f', before: '<p>a</p>', after: '<p>b</p>', guidelines: ['1.4.1'] };
+  const q = { task: 'Book', problems: [{ number: 1, tester: 'Lena', title: 'Seats', why: 'same', seriousness: 'serious' as const }], screenshots: [{ number: 1, png: Buffer.from('png') }] };
+  const says = (text: string) => ({ ...answer(), output_text: text, steps: [{ type: 'model_output', content: [{ type: 'text', text }] }] });
+  replies = [[200, says(JSON.stringify({ groups: [group] }))]];
+  expect((await ai.writeReport(q)).groups).toEqual([group]);
+  expect(asked).toHaveLength(1);
+  replies = [[200, says(JSON.stringify({ groups: [{ ...group, guidelines: ['9.9.9'] }] }))]];
+  await expect(ai.writeReport(q)).rejects.toThrow(/shape/);
 });

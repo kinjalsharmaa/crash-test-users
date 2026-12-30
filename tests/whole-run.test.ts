@@ -10,10 +10,12 @@ import { AIError } from '../src/ai/types.ts';
 import { limits } from '../src/config/limits.ts';
 import { openGate } from '../src/safety/gate.ts';
 import { runTester, type RunOptions } from '../src/run/run-tester.ts';
+import { testers } from '../src/testers/index.ts';
 import { lena } from '../src/testers/lena.ts';
-import { fakeProblems, fakeScript } from '../practice-site/fake-script.ts';
+import { fakeProblems as allProblems, fakeScripts } from '../practice-site/fake-script.ts';
 import { startPracticeSite } from '../practice-site/server.ts';
 
+const fakeScript = fakeScripts.lena!, fakeProblems = allProblems.lena!;
 let site: Awaited<ReturnType<typeof startPracticeSite>>, folder: string, odd: Server, oddHost: string, secretVisits = 0;
 const form = (inside: string) => `<!doctype html><title>t</title><body style="margin:0">${inside}`;
 const oddPages: Record<string, () => [number, Record<string, string>, string]> = {
@@ -26,6 +28,7 @@ const oddPages: Record<string, () => [number, Record<string, string>, string]> =
   '/login': () => [200, { 'content-type': 'text/html' }, form('<input type="password">')],
   '/file': () => [200, { 'content-type': 'application/pdf' }, '%PDF-1.4'],
   '/frame': () => [200, { 'content-type': 'text/html' }, form('<iframe src="/pay" style="border:0;position:absolute;left:100px;top:100px;width:300px;height:200px"></iframe>')],
+  '/wide': () => [200, { 'content-type': 'text/html' }, '<!doctype html><title>t</title><meta name=viewport content="width=device-width"><body style="margin:0;width:1200px;height:2600px"><button style="position:absolute;left:800px;top:300px;width:200px;height:100px" onclick="this.textContent=\'Yes\'">Wide</button>'],
   '/pay': () => [200, { 'content-type': 'text/html' }, form('<button style="position:absolute;left:20px;top:20px;width:200px;height:60px">Pay now</button>')],
 };
 let secretServer: Server;
@@ -48,7 +51,7 @@ const quick = { ...limits, settleMs: 150 };
 const run = (script: ScriptLine[], more: Partial<RunOptions> = {}) => runTester({
   link: site.url, allowLocal: site.host, task: 'Book two tickets', tester: { ...lena, pauseMs: 0 }, ai: createFakeAI(script, fakeProblems), limits: quick, headless: true, folder: join(folder, `run-${++runs}`), ...more,
 });
-const oddRun = (path: string, script: ScriptLine[] = [{ thought: 'x', finished: true }]) => run(script, { link: `http://${oddHost}${path}`, allowLocal: oddHost });
+const oddRun = (path: string, script: ScriptLine[] = [{ thought: 'x', finished: true }], more: Partial<RunOptions> = {}) => run(script, { link: `http://${oddHost}${path}`, allowLocal: oddHost, ...more });
 const click = (x: number, y: number): ScriptLine => ({ thought: 'x', action: { name: 'click', x: (x / 1280) * 1000, y: (y / 720) * 1000 } });
 
 describe.concurrent('a whole run', () => {
@@ -86,6 +89,18 @@ describe.concurrent('a whole run', () => {
     expect(await run([], { ai: busy(3), limits: fast })).toMatchObject({ result: 'stopped', reason: 'ai_error' });
   });
   it('stops when the AI wants a person to confirm', async () => expect(await run([{ thought: 'x', needsPerson: 'Pays money' }])).toMatchObject({ result: 'stopped', reason: 'needs_person' }));
+  it.each(['omar', 'mei', 'rosa', 'aarav'])('lets %s try it in their own way', async (id) => {
+    const r = await run(fakeScripts[id]!, { tester: { ...testers[id]!, pauseMs: 0 }, ai: createFakeAI(fakeScripts[id]!, allProblems[id]) });
+    expect(r.result).toBe(id === 'rosa' || id === 'aarav' ? 'stuck' : 'finished');
+    expect(r.droppedProblems).toBe(0);
+    const did = r.steps.map((s) => s.did).join('; ');
+    if (id === 'aarav') { expect(did).toContain('pressed Tab 11 times; pressed Enter on "8"'); expect(did).not.toMatch(/click|tap/); expect(r.steps[1]!.point).not.toBeNull(); }
+    if (id === 'omar' || id === 'rosa') { expect(did).toContain('tapped "8"'); expect(r.steps.map((s) => s.view).slice(0, 6)).toEqual([1, 1, 1, 1, 1, 2]); } // scrolling opens a new screen
+  });
+  it('taps the right spot when a phone has shrunk a wide page', async () => {
+    const r = await oddRun('/wide', [{ thought: 'x', action: { name: 'click', x: (292 / 390) * 1000, y: (114 / 844) * 1000 } }, { thought: 'x', finished: true }], { tester: { ...testers.omar!, pauseMs: 0 } });
+    expect(r.steps[0]).toMatchObject({ did: 'tapped "Wide"', pageChanged: true });
+  });
   it('blocks the mouse in code for a keyboard-only tester', async () => {
     const r = await run([click(610, 188)], { tester: { ...lena, pauseMs: 0, mouse: false } });
     expect(r.steps[0]!.did).toContain('only uses a keyboard');

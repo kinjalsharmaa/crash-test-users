@@ -44,3 +44,21 @@ async function find(frame: Frame, point: Point | null): Promise<Target | null> {
 
 export const elementAt = (page: Page, point: Point) => find(page.mainFrame(), point);
 export const elementInFocus = (page: Page) => find(page.mainFrame(), null);
+
+/** The middle of whatever the keyboard is on, or null when it is on nothing you can see. */
+export const focusPoint = async (page: Page): Promise<Point | null> => { const zoom = await pageZoom(page); return zoom.toPicture(await page.evaluate(() => {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+  const r = el.getBoundingClientRect(), x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
+  return r.width && r.height && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? { x, y } : null;
+}).catch(() => null)); };
+
+/** Phones shrink a page that is too wide. Then a spot in the picture is not the same spot on the page. */
+export async function pageZoom(page: Page) {
+  const v = await page.evaluate(() => ({ scale: visualViewport?.scale ?? 1, x: visualViewport?.offsetLeft ?? 0, y: visualViewport?.offsetTop ?? 0 })).catch(() => ({ scale: 1, x: 0, y: 0 }));
+  return {
+    zoomed: Math.abs(v.scale - 1) > 0.01,
+    toPage: (p: Point): Point => ({ x: v.x + p.x / v.scale, y: v.y + p.y / v.scale }),
+    toPicture: (p: Point | null): Point | null => p && { x: Math.round((p.x - v.x) * v.scale), y: Math.round((p.y - v.y) * v.scale) },
+  };
+}

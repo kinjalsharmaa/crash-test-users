@@ -16,9 +16,11 @@ export const limits = {
   settleMs: 700,             // wait after an action so the page can react
   lastSteps: 5,              // how many past steps the AI is reminded of
   maxTypedLetters: 120,
+  newScreenShare: 0.4,       // more than this much of the page changed: count it as a new screen
 };
 // How the worker behaves. The worker is the separate program that runs the tests.
 export const workerLimits = {
+  atOnce: 2,                 // testers running at the same time, so the laptop can cope
   lookForWorkMs: 2_000,      // how often it asks for a waiting test
   checkInMs: 1_000,          // how often it asks "did someone press pause or stop?"
   silentMs: 30_000,          // no answer from the database for this long: give up on the run

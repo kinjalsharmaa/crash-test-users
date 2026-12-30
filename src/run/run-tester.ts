@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { AIError, type Action, type Decision, type PastStep, type Problem, type TesterAI, type Usage } from '../ai/types.ts';
 import { openBrowser } from '../browser/browser.ts';
 import { hasRobotCheck, isLoginPage, openSite, siteMessages, type SiteProblem } from '../browser/open-site.ts';
-import { looksDifferent } from '../browser/looks-different.ts';
+import { shareChanged } from '../browser/looks-different.ts';
 import { perform } from '../browser/perform.ts';
 import type { Point } from '../browser/position.ts';
 import type { Limits } from '../config/limits.ts';
@@ -17,6 +17,7 @@ import { whyStuck } from './stuck.ts';
 export type SavedStep = {
   n: number; thought: string; mood: Decision['mood']; did: string; action: Action | null; point: Point | null;
   pageChanged: boolean; pageUrl: string; screenshot: string; seconds: number;
+  view: number; // which screen this was: it goes up when the tester moves to another page or scrolls
 };
 export type Reason = 'task_done' | 'final_step' | 'stuck' | 'step_limit' | 'time_limit' | 'spend_limit' | 'needs_person' | 'user_stopped' | 'ai_error' | LinkProblem | SiteProblem;
 export type RunResult = {
@@ -98,7 +99,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
       // The gate also says no to names that don't exist, so check that it really blocked something.
       if (problem) return siteStop(problem === 'blocked_link' && !gate.blocked.length ? 'not_found' : problem);
       await browser.page().waitForTimeout(o.limits.settleMs);
-      let picture = await browser.page().screenshot({ caret: 'hide' });
+      let picture = await browser.page().screenshot({ caret: 'hide' }), view = 1;
 
       while (true) {
         await pauseHere();
@@ -118,7 +119,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
         await writeFile(join(o.folder, screenshot), picture);
         pictures.set(n, picture);
         const save = (did: string, point: Point | null, pageChanged: boolean) => {
-          const step: SavedStep = { n, thought: d.thought, mood: d.mood, did, action: d.action, point, pageChanged, pageUrl, screenshot, seconds: Math.round((Date.now() - started - pausedMs) / 1000) };
+          const step: SavedStep = { n, thought: d.thought, mood: d.mood, did, action: d.action, point, pageChanged, pageUrl, screenshot, view, seconds: Math.round((Date.now() - started - pausedMs) / 1000) };
           steps.push(step); o.onStep?.(step);
         };
 
@@ -143,7 +144,10 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
         await after.waitForLoadState('domcontentloaded', { timeout: 10_000 }).catch(() => {});
         await inTime(after.waitForTimeout(o.limits.settleMs));
         const next = await inTime(after.screenshot({ caret: 'hide' }));
-        save(did, point, looksDifferent(picture, next));
+        const changed = shareChanged(picture, next);
+        save(did, point, changed > 0);
+        const scrolled = changed > 0 && (d.action?.name === 'scroll' || (d.action?.name === 'press_key' && /^Page|^Home$|^End$/i.test(d.action.key)));
+        if (scrolled || after.url() !== pageUrl || changed > o.limits.newScreenShare) view++;
         picture = next;
         if (after.url().startsWith('chrome-error://')) return siteStop(gate.blocked.length ? 'blocked_link' : 'not_found');
         const why = whyStuck(steps, o.limits);

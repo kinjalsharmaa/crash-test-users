@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { markAgainstAnswers } from '../../practice-site/answers.ts';
-import { fakeProblems, fakeScript } from '../../practice-site/fake-script.ts';
+import { fakeProblems, fakeScripts } from '../../practice-site/fake-script.ts';
 import { startPracticeSite } from '../../practice-site/server.ts';
 import { createFakeAI } from '../ai/fake.ts';
 import { createGemini } from '../ai/gemini.ts';
@@ -41,7 +41,7 @@ if (!v.practice) {
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const key = process.env.GEMINI_API_KEY?.trim();
 if (!v.fake && !key) quit('There is no Gemini key yet. Copy .env.example to .env.local and type your key there.\nTo watch it work for free, run: npm run tester:practice -- --fake');
-const ai = v.fake ? createFakeAI(fakeScript, fakeProblems) : createGemini(key!, process.env.AI_MODEL?.trim() || 'gemini-3.8-flash');
+const ai = v.fake ? createFakeAI(fakeScripts[tester.id]!, fakeProblems[tester.id]) : createGemini(key!, process.env.AI_MODEL?.trim() || 'gemini-3.8-flash');
 
 const site = v.practice ? await startPracticeSite() : null;
 const folder = join('runs', `${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}-${tester.id}${v.fake ? '-fake' : ''}`);

@@ -2,7 +2,7 @@
 import type { Decision, Problem } from '../ai/types.ts';
 
 export type TestKind = 'site' | 'practice' | 'demo';
-export type TestRow = { id: string; kind: TestKind; link: string; task: string; created_at: string };
+export type TestRow = { id: string; kind: TestKind; link: string; task: string; created_at: string; report: 'waiting' | 'writing' | 'ready'; report_note: string | null };
 export type RunStatus = 'waiting' | 'running' | 'paused' | 'finished' | 'stuck' | 'stopped';
 export type RunRow = {
   id: string; test_id: string; tester: string; status: RunStatus; wanted: 'run' | 'pause' | 'stop'; reason: string | null; message: string | null;
@@ -11,9 +11,11 @@ export type RunRow = {
 };
 export type StepRow = {
   id: number; test_id: string; run_id: string; n: number; thought: string; mood: Decision['mood']; did: string; x: number | null; y: number | null;
-  page_changed: boolean; page_url: string; seconds: number;
+  page_changed: boolean; page_url: string; seconds: number; view: number;
 };
 export type ProblemRow = Problem & { id: number; run_id: string };
+export type FindingRow = { id: number; place: number; title: string; why: string; seriousness: Problem['seriousness']; fix: string | null; before: string | null; after: string | null; guidelines: string[]; problems: number[] };
+export type CheckRow = { id: number; rule: string; help: string; help_url: string; impact: string; places: number; example: string };
 
 export const hasEnded = (s: RunStatus) => s === 'finished' || s === 'stuck' || s === 'stopped';
 export const practiceName = 'Palm Cinema practice site';

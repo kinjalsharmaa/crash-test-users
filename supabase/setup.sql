@@ -1,6 +1,6 @@
 -- Crash Test Users: the whole database.
 -- Paste this once into Supabase > SQL Editor > New query, then press Run.
--- Running it twice is safe. It never deletes a test.
+-- Running it again is safe, and needed after an update. It never deletes a test.
 
 -- 1. Tables ------------------------------------------------------------------
 
@@ -63,6 +63,45 @@ create table if not exists public.problems (
   steps int[] not null check (cardinality(steps) > 0)  -- no proof, no problem
 );
 
+-- Stage 3: the report. It is written once, when every tester has ended.
+alter table public.tests add column if not exists report text not null default 'waiting' check (report in ('waiting', 'writing', 'ready'));
+alter table public.tests add column if not exists report_note text;            -- in plain words, when a part is missing
+alter table public.tests add column if not exists report_started_at timestamptz;
+alter table public.tests add column if not exists report_tries int not null default 0;
+alter table public.tests add column if not exists report_cost_usd numeric not null default 0;
+alter table public.steps add column if not exists view int not null default 1;  -- goes up when the tester sees a new screen
+
+-- One problem in the report. It can join what several testers said.
+create table if not exists public.findings (
+  id bigint generated always as identity primary key,
+  test_id uuid not null references public.tests (id) on delete cascade,
+  place int not null,                        -- 1 = worst
+  title text not null,
+  why text not null,
+  seriousness text not null check (seriousness in ('serious', 'medium', 'small')),
+  fix text,                                  -- a suggestion, or empty if there is none
+  before text,
+  after text,
+  guidelines text[] not null default '{}',
+  problems bigint[] not null check (cardinality(problems) > 0),  -- the proof: what testers said, with their steps
+  unique (test_id, place)
+);
+
+-- What axe-core, an automatic accessibility checker, found. Kept apart from the testers.
+create table if not exists public.checks (
+  id bigint generated always as identity primary key,
+  test_id uuid not null references public.tests (id) on delete cascade,
+  rule text not null,
+  help text not null,
+  help_url text not null,
+  impact text not null,
+  places int not null,
+  example text not null,
+  unique (test_id, rule)
+);
+create index if not exists findings_by_test on public.findings (test_id);
+create index if not exists checks_by_test on public.checks (test_id);
+
 create index if not exists tests_by_owner on public.tests (owner, created_at desc);
 create index if not exists runs_waiting on public.tester_runs (created_at) where status = 'waiting';
 create index if not exists steps_by_test on public.steps (test_id);
@@ -76,10 +115,12 @@ alter table public.tests enable row level security;
 alter table public.tester_runs enable row level security;
 alter table public.steps enable row level security;
 alter table public.problems enable row level security;
+alter table public.findings enable row level security;
+alter table public.checks enable row level security;
 
-revoke all on public.tests, public.tester_runs, public.steps, public.problems from anon, authenticated;
-grant select on public.tests, public.tester_runs, public.steps, public.problems to authenticated;
-grant all on public.tests, public.tester_runs, public.steps, public.problems to service_role;
+revoke all on public.tests, public.tester_runs, public.steps, public.problems, public.findings, public.checks from anon, authenticated;
+grant select on public.tests, public.tester_runs, public.steps, public.problems, public.findings, public.checks to authenticated;
+grant all on public.tests, public.tester_runs, public.steps, public.problems, public.findings, public.checks to service_role;
 
 drop policy if exists "read your own tests" on public.tests;
 create policy "read your own tests" on public.tests for select to authenticated
@@ -97,9 +138,18 @@ drop policy if exists "read your own problems" on public.problems;
 create policy "read your own problems" on public.problems for select to authenticated
   using (exists (select 1 from public.tests t where t.id = test_id and t.owner = (select auth.uid())));
 
+drop policy if exists "read your own findings" on public.findings;
+create policy "read your own findings" on public.findings for select to authenticated
+  using (exists (select 1 from public.tests t where t.id = test_id and t.owner = (select auth.uid())));
+
+drop policy if exists "read your own checks" on public.checks;
+create policy "read your own checks" on public.checks for select to authenticated
+  using (exists (select 1 from public.tests t where t.id = test_id and t.owner = (select auth.uid())));
+
 -- 3. What the website may do -------------------------------------------------
 
-create or replace function public.start_test(p_kind text, p_link text, p_task text, p_permission boolean)
+drop function if exists public.start_test(text, text, text, boolean);  -- the Stage 2 version, with one tester
+create or replace function public.start_test(p_kind text, p_link text, p_task text, p_permission boolean, p_testers text[])
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
@@ -107,13 +157,16 @@ declare
 begin
   if me is null then raise exception 'not_signed_in'; end if;
   if p_permission is not true then raise exception 'no_permission'; end if;
+  if coalesce(cardinality(p_testers), 0) = 0 or not p_testers <@ array['lena', 'omar', 'mei', 'aarav', 'rosa'] then raise exception 'no_testers'; end if;
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));  -- two quick clicks can't start two tests
   if exists (
     select 1 from public.tester_runs r join public.tests t on t.id = r.test_id
     where t.owner = me and r.status in ('waiting', 'running', 'paused')
   ) then raise exception 'already_running'; end if;
   insert into public.tests (owner, kind, link, task) values (me, p_kind, trim(p_link), trim(p_task)) returning id into new_test;
-  insert into public.tester_runs (test_id, tester) values (new_test, 'lena');
+  -- A tiny gap between them keeps their order in the queue.
+  insert into public.tester_runs (test_id, tester, created_at)
+    select new_test, who, now() + min(place) * interval '1 millisecond' from unnest(p_testers) with ordinality as t (who, place) group by who;
   return new_test;
 end $$;
 
@@ -139,9 +192,24 @@ begin
     where status in ('running', 'paused') and worker_seen_at < now() - interval '60 seconds';
   return query
     update public.tester_runs set status = 'running', started_at = now(), worker_seen_at = now()
-    where id = (select r.id from public.tester_runs r where r.status = 'waiting' order by r.created_at limit 1 for update skip locked)
+    where id = (select r.id from public.tester_runs r where r.status = 'waiting' and r.wanted = 'run' order by r.created_at limit 1 for update skip locked)
     returning *;
 end $$;
+
+-- Hands out a test whose testers have all ended, so its report can be written. Each test only once,
+-- unless the worker crashed while writing it. After three tries it gives up, so it can never cost money forever.
+create or replace function public.take_report()
+returns setof public.tests language sql security definer set search_path = '' as $$
+  update public.tests set report = 'ready', report_note = 'The report couldn’t be finished. What the testers saved is still here.'
+    where report = 'writing' and report_tries >= 3 and report_started_at < now() - interval '3 minutes';
+  update public.tests set report = 'writing', report_started_at = now(), report_tries = report_tries + 1
+  where id = (
+    select t.id from public.tests t
+    where (t.report = 'waiting' or (t.report = 'writing' and t.report_started_at < now() - interval '3 minutes'))
+      and not exists (select 1 from public.tester_runs r where r.test_id = t.id and r.status in ('waiting', 'running', 'paused'))
+    order by t.created_at limit 1 for update skip locked)
+  returning *;
+$$;
 
 -- The worker calls this every second. It gets back what the person pressed.
 create or replace function public.check_in(p_run uuid)
@@ -160,8 +228,8 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function public.start_test(text, text, text, boolean), public.ask_testers(uuid, text) to authenticated;
-grant execute on function public.take_next_run(), public.check_in(uuid), public.set_paused(uuid, boolean) to service_role;
+grant execute on function public.start_test(text, text, text, boolean, text[]), public.ask_testers(uuid, text) to authenticated;
+grant execute on function public.take_next_run(), public.take_report(), public.check_in(uuid), public.set_paused(uuid, boolean) to service_role;
 
 -- 5. Screenshots: a private folder, saved as <test>/<run>/step-01.png ---------
 
@@ -180,7 +248,7 @@ create policy "see screenshots of your own tests" on storage.objects for select 
 do $$
 declare name text;
 begin
-  foreach name in array array['tester_runs', 'steps', 'problems'] loop
+  foreach name in array array['tests', 'tester_runs', 'steps', 'problems'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = name) then
       execute format('alter publication supabase_realtime add table public.%I', name);
     end if;
