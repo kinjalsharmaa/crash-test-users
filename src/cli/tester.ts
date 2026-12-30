@@ -51,6 +51,7 @@ console.log(`Task: ${task}\nSite: ${v.practice ? 'Palm Cinema practice site' : v
 try {
   const r = await runTester({
     link: site?.url ?? v.url!, task, tester, ai, limits, folder, headless: v.headless, allowLocal: site?.host,
+    onNote: (note) => console.log(`    (${note})`),
     onStep: (s) => console.log(`${String(s.n).padStart(2)}. [${s.mood}] "${s.thought}"\n    ${s.did}${s.pageChanged || s.did.startsWith('stopped') || s.did === 'finished' ? '' : '  (nothing changed)'}`),
   });
   console.log(`\n${r.result.toUpperCase()}: ${r.message}`);
@@ -58,11 +59,12 @@ try {
   if (r.blockedHosts.length) console.log(`Blocked private addresses: ${r.blockedHosts.join(', ')}`);
 
   if (r.problemsError) console.log(`\nThe problem list failed: ${r.problemsError}`);
-  else if (r.steps.length) {
+  else if (r.steps.length && r.reason !== 'ai_error') {
     console.log(`\nProblems ${tester.name} reported: ${r.problems.length}${r.droppedProblems ? ` (${r.droppedProblems} dropped, no proof)` : ''}`);
     for (const p of r.problems) console.log(`  [${p.seriousness}] ${p.title} (steps ${p.steps.join(', ')})\n      ${p.why}`);
   }
-  if (v.practice && !r.problemsError && r.steps.length) {
+  if (r.reason === 'ai_error') console.log('This run is incomplete, so it does not count as a result.');
+  else if (v.practice && !r.problemsError && r.steps.length) {
     const marks = markAgainstAnswers(r.problems), found = marks.filter((m) => m.foundBy).length;
     console.log(`\nPlanted problems found: ${found} of ${marks.length}${v.fake ? ' (scripted, so this proves nothing about the AI)' : ''}`);
     for (const m of marks) console.log(`  ${m.foundBy ? 'found ' : 'missed'}  ${m.planted.what}${m.foundBy ? `  <-  "${m.foundBy}"` : ''}`);

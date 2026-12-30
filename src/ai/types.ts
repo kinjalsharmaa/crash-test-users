@@ -52,5 +52,6 @@ export interface TesterAI {
 /** An AI error we can explain in plain words. usage = tokens already paid for. */
 export class AIError extends Error {
   usage: Usage;
-  constructor(message: string, usage: Usage = { inputTokens: 0, outputTokens: 0 }) { super(message); this.usage = usage; }
+  temporary: boolean; // true when trying again soon may work
+  constructor(message: string, usage: Usage = { inputTokens: 0, outputTokens: 0 }, temporary = false) { super(message); this.usage = usage; this.temporary = temporary; }
 }

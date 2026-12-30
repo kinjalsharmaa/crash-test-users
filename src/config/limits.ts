@@ -8,6 +8,8 @@ export const limits = {
   anyActionNoChange: 6,      // this many actions in a row, page never changes: stuck
   saysStuck: 3,              // the AI says "stuck" this many times in a row: stuck
 
+  aiTries: 3,                // if the AI is busy or silent, ask this many times
+  aiRetryWaitMs: 5_000,
   aiAnswerMs: 40_000,        // the AI must answer each question within this
 
   pageLoadMs: 20_000,        // slower than this: "too slow"

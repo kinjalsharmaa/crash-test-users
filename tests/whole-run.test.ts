@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeAI, type ScriptLine } from '../src/ai/fake.ts';
+import { AIError } from '../src/ai/types.ts';
 import { limits } from '../src/config/limits.ts';
 import { openGate } from '../src/safety/gate.ts';
 import { runTester, type RunOptions } from '../src/run/run-tester.ts';
@@ -75,7 +76,14 @@ describe.concurrent('a whole run', () => {
   });
   it('stops at the time limit, even if the AI never answers', async () => {
     const ai = { ...createFakeAI([]), nextStep: () => new Promise<never>(() => {}) };
-    expect(await run([], { ai, limits: { ...quick, maxMs: 3000 } })).toMatchObject({ result: 'stopped', reason: 'time_limit' });
+    expect(await run([], { ai, limits: { ...quick, maxMs: 3000, aiAnswerMs: 100 } })).toMatchObject({ result: 'stopped', reason: 'time_limit' });
+  });
+  it('asks a busy AI again, and gives up after three tries', async () => {
+    const good = createFakeAI([{ thought: 'x', finished: true }]);
+    const busy = (times: number) => { let n = 0; return { ...good, nextStep: async (q: Parameters<typeof good.nextStep>[0]) => { if (n++ < times) throw new AIError('busy', undefined, true); return good.nextStep(q); } }; };
+    const fast = { ...quick, aiRetryWaitMs: 10 };
+    expect(await run([], { ai: busy(2), limits: fast })).toMatchObject({ result: 'finished' });
+    expect(await run([], { ai: busy(3), limits: fast })).toMatchObject({ result: 'stopped', reason: 'ai_error' });
   });
   it('stops when the AI wants a person to confirm', async () => expect(await run([{ thought: 'x', needsPerson: 'Pays money' }])).toMatchObject({ result: 'stopped', reason: 'needs_person' }));
   it('blocks the mouse in code for a keyboard-only tester', async () => {

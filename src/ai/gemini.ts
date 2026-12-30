@@ -7,7 +7,8 @@ import { AIError, actionSchema, moods, problemsSchema, thoughtSchema, type Decis
 // US dollars per million tokens, from https://aistudio.google.com/docs/pricing (read 30 December 2026).
 function pricePerMillion(model: string, now = new Date()): { input: number; output: number } {
   if (model === 'gemini-3.8-flash' && now < new Date('2027-01-01')) return { input: 0.75, output: 3.75 };
-  return { input: 1.5, output: 7.5 };
+  if (model === 'gemini-3.5-flash-lite') return { input: 0.3, output: 2.5 };
+  return { input: 1.5, output: 7.5 }; // the highest Flash price, so other models are never under-counted
 }
 
 const unused = ['navigate', 'go_forward', 'hotkey', 'middle_click', 'right_click', 'triple_click', 'mouse_down', 'mouse_up', 'key_down', 'key_up', 'drag_and_drop'];
@@ -63,10 +64,10 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
       const status = (error as { status?: number; statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode;
       const detail = error instanceof Error ? error.message.slice(0, 300) : String(error);
       if (status === 401 || status === 403) throw new AIError(`Gemini didn't accept the key. Check GEMINI_API_KEY in .env.local. (${detail})`);
-      if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`);
+      if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`, undefined, true);
       if (status === 429 && /per day/i.test(detail)) throw new AIError(`Today's Gemini allowance is used up. (${detail})`);
       if (status === 429) throw new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`);
-      if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.');
+      if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.', undefined, true);
       throw new AIError(`Gemini couldn't answer. (${detail})`);
     }
   }

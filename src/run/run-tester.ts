@@ -28,12 +28,14 @@ export type RunOptions = {
   allowLocal?: string;  // only for our own practice site
   resolve?: Resolve;    // lets tests pretend to be DNS
   onStep?: (step: SavedStep) => void;
+  onNote?: (note: string) => void;
 };
 
 class TimeUp extends Error {}
 
 export async function runTester(o: RunOptions): Promise<RunResult> {
-  const started = Date.now(), deadline = started + o.limits.maxMs;
+  const started = Date.now();
+  let deadline = started + o.limits.maxMs;
   const steps: SavedStep[] = [], pictures = new Map<number, Buffer>();
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   const spend = (u: Usage) => { usage.inputTokens += u.inputTokens; usage.outputTokens += u.outputTokens; };
@@ -43,12 +45,24 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
   type End = Pick<RunResult, 'result' | 'reason' | 'message'>;
   const stop = (reason: Reason, message: string): End => ({ result: 'stopped', reason, message });
   const siteStop = (p: SiteProblem) => stop(p, siteMessages[p]);
-  const inTime = async <T>(work: Promise<T>): Promise<T> => {
+  const inTime = async <T>(work: Promise<T>, atLeast = 0): Promise<T> => {
     let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new TimeUp()), Math.max(0, deadline - Date.now())); });
+    const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new TimeUp()), Math.max(atLeast, deadline - Date.now())); });
     try { return await Promise.race([work, late]); } finally { clearTimeout(timer); work.catch(() => {}); }
   };
   const asSeen = new Map<number, string>();
+  // Asks the AI, and tries again if it is busy. That waiting is not the tester's fault, so it is added to their time.
+  const askAI = async <T>(question: () => Promise<T>): Promise<T> => {
+    for (let tries = 1; ; tries++) {
+      const asked = Date.now();
+      try { return await question(); } catch (error) {
+        if (!(error instanceof AIError) || !error.temporary || tries >= o.limits.aiTries) throw error;
+        o.onNote?.(`${error.message} Trying again (${tries + 1} of ${o.limits.aiTries}).`);
+        await new Promise((done) => setTimeout(done, o.limits.aiRetryWaitMs));
+        deadline += Date.now() - asked;
+      }
+    }
+  };
   const past = (): PastStep[] => steps.map(({ n, thought, mood, did }) => ({ n, thought, mood, did: asSeen.get(n) ?? did }));
 
   async function visit(): Promise<End> {
@@ -77,7 +91,8 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
 
         // Look and think
         const n = steps.length + 1, pageUrl = page.url();
-        const d = await inTime(o.ai.nextStep({ task: o.task, tester: o.tester, screenshot: picture, past: past().slice(-o.limits.lastSteps), pageUrl }));
+        const d = await askAI(() => inTime(o.ai.nextStep({ task: o.task, tester: o.tester, screenshot: picture, past: past().slice(-o.limits.lastSteps), pageUrl }), o.limits.aiAnswerMs + 2000));
+        if (Date.now() > deadline) throw new TimeUp();
         spend(d.usage);
         const screenshot = `step-${String(n).padStart(2, '0')}.png`;
         await writeFile(join(o.folder, screenshot), picture);
@@ -132,7 +147,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
   if (steps.length && end.reason !== 'ai_error' && end.reason !== 'spend_limit') {
     const show = steps.filter((s) => s.mood !== 'calm' || !s.pageChanged).slice(-6).map((s) => ({ n: s.n, png: pictures.get(s.n)! }));
     try {
-      const found = await o.ai.findProblems({ task: o.task, tester: o.tester, steps: past(), screenshots: show, ending: end.message });
+      const found = await askAI(() => o.ai.findProblems({ task: o.task, tester: o.tester, steps: past(), screenshots: show, ending: end.message }));
       spend(found.usage);
       problems = keepProven(found.problems, steps.map((s) => s.n));
       droppedProblems = found.problems.length - problems.length;
