@@ -44,4 +44,6 @@ it('explains a bad key and a used-up limit in plain words', async () => {
   await expect(ai.nextStep(question)).rejects.toThrow(/didn't accept the key/);
   replies = [[429, { error: { code: 429, message: 'quota' } }]];
   await expect(ai.nextStep(question)).rejects.toThrow(/usage limit/);
+  replies = [[503, { error: { code: 'service_unavailable', message: 'high demand' } }]];
+  await expect(ai.nextStep(question)).rejects.toThrow(/too busy/);
 });

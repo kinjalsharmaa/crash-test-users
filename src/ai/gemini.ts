@@ -61,6 +61,7 @@ export function createGemini(apiKey: string, model: string, baseUrl?: string): T
       const detail = error instanceof Error ? error.message.slice(0, 300) : String(error);
       if (status === 401 || status === 403) throw new AIError(`Gemini didn't accept the key. Check GEMINI_API_KEY in .env.local. (${detail})`);
       if (status === 429) throw new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`);
+      if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.');
       throw new AIError(`Gemini couldn't answer. (${detail})`);
     }
   }
