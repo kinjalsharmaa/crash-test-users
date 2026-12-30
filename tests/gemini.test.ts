@@ -29,11 +29,21 @@ it('sends the picture and the tools, and keeps nothing at Google', async () => {
   expect(asked[0]).toMatchObject({ model: 'gemini-3.8-flash', store: false, tools: [{ type: 'computer_use', environment: 'browser' }, { name: 'think_aloud' }] });
   expect(asked[0]!.input[1]).toEqual({ type: 'image', data: Buffer.from('png').toString('base64'), mime_type: 'image/png' });
 });
-it('asks once more after a bad answer, and counts the cost of both', async () => {
-  replies = [[200, answer(click)], [200, answer(think, click)]];
-  expect((await ai.nextStep(question)).usage).toEqual({ inputTokens: 2000, outputTokens: 120 });
-  replies = [[200, answer(click)]];
-  await expect(ai.nextStep(question)).rejects.toMatchObject({ usage: { inputTokens: 2000, outputTokens: 120 } });
+it('keeps half an answer and asks only for the other half', async () => {
+  replies = [[200, answer(think)], [200, answer(click)]];
+  expect(await ai.nextStep(question)).toMatchObject({ thought: 'A calendar.', action: { name: 'click', x: 476 }, usage: { inputTokens: 2000, outputTokens: 120 } });
+  expect(asked[1]!.tools.map((t: { type: string }) => t.type)).toEqual(['computer_use']);
+  asked = []; replies = [[200, answer(click)], [200, answer(think)]];
+  expect(await ai.nextStep(question)).toMatchObject({ thought: 'A calendar.', action: { name: 'click' } });
+  expect(asked[1]!.tools.map((t: { type: string }) => t.type)).toEqual(['function']);
+});
+it('still stops for a person when the action came first', async () => {
+  replies = [[200, answer({ ...click, arguments: { ...click.arguments, safety_decision: { decision: 'require_confirmation', explanation: 'Pays' } } })], [200, answer(think)]];
+  expect(await ai.nextStep(question)).toMatchObject({ action: null, needsPerson: 'Pays' });
+});
+it('gives up after three bad answers, and counts the cost of all of them', async () => {
+  replies = [[200, answer()]];
+  await expect(ai.nextStep(question)).rejects.toMatchObject({ usage: { inputTokens: 3000, outputTokens: 180 } });
 });
 it('reads the problem list', async () => {
   const list = { problems: [{ title: 'Pale button', why: 'Hard to see.', seriousness: 'serious', steps: [7] }] };

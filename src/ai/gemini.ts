@@ -67,6 +67,7 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
       if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`, undefined, true);
       if (status === 429 && /per day/i.test(detail)) throw new AIError(`Today's Gemini allowance is used up. (${detail})`);
       if (status === 429) throw new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`);
+      if (status === 400 && /safety/i.test(detail)) throw new AIError("Gemini's safety check blocked this step, so the test stopped. It can be wrong about harmless pages.");
       if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.', undefined, true);
       throw new AIError(`Gemini couldn't answer. (${detail})`);
     }
@@ -78,23 +79,30 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
 
     async nextStep(q) {
       const spent: Usage = { inputTokens: 0, outputTokens: 0 };
-      let reminder = '';
-      for (let tries = 0; tries < 2; tries++) {
+      const browserTool = { type: 'computer_use', environment: 'browser', enable_prompt_injection_detection: true, excluded_predefined_functions: unused };
+      let reminder = '', wrong = '', kept: ReplyStep[] = [], tools: object[] = [browserTool, thinkAloud];
+      for (let tries = 0; tries < 3; tries++) {
         const { reply, usage } = await ask({
           system_instruction: stepRules(q),
           input: [
             { type: 'text', text: `Page address: ${q.pageUrl}\n\nYour last steps:\n${history(q.past) || 'None yet. You have just arrived.'}\n\nThis is the page now.${reminder}` },
             { type: 'image', data: q.screenshot.toString('base64'), mime_type: 'image/png' },
           ],
-          tools: [{ type: 'computer_use', environment: 'browser', enable_prompt_injection_detection: true, excluded_predefined_functions: unused }, thinkAloud],
+          tools,
         });
         spent.inputTokens += usage.inputTokens; spent.outputTokens += usage.outputTokens;
 
-        const result = readReply(reply.steps ?? []);
+        const steps = [...kept, ...(reply.steps ?? [])], result = readReply(steps);
         if (typeof result !== 'string') return { ...result, usage: spent };
-        reminder = `\n\nYour last answer could not be used: ${result} Call think_aloud and take one action.`;
+        wrong = result;
+        // Gemini sometimes sends only the thought or only the action. Keep that half and ask for the other.
+        const thought = steps.find((s) => s.name === 'think_aloud' && thoughtSchema.safeParse(s.arguments).success);
+        const act = steps.find((s) => s.type === 'function_call' && s.name !== 'think_aloud' && actionSchema.safeParse({ ...s.arguments, name: s.name }).success);
+        if (thought) { kept = [thought]; tools = [browserTool]; reminder = `\n\nYou just thought: "${thought.arguments?.thought}" Now take that one action on the page.`; }
+        else if (act) { kept = [act]; tools = [thinkAloud]; reminder = `\n\nYou are about to do this: ${act.name}. ${act.arguments?.intent ?? ''} Call think_aloud with your honest thought.`; }
+        else reminder = `\n\nYour last answer could not be used: ${result} Call think_aloud and take one action.`;
       }
-      throw new AIError('Gemini answered twice in a shape the app could not use.', spent);
+      throw new AIError(`Gemini answered three times in a shape the app could not use. (${wrong})`, spent);
     },
 
     async findProblems(q) {
@@ -120,7 +128,8 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
 }
 
 /** Turns Gemini's reply into one checked decision, or a sentence saying what was wrong. */
-export function readReply(steps: { type: string; name?: string; arguments?: Record<string, unknown> }[]): Omit<Decision, 'usage'> | string {
+type ReplyStep = { type: string; name?: string; arguments?: Record<string, unknown> };
+export function readReply(steps: ReplyStep[]): Omit<Decision, 'usage'> | string {
   const calls = steps.filter((s) => s.type === 'function_call');
   const said = thoughtSchema.safeParse(calls.find((c) => c.name === 'think_aloud')?.arguments);
   if (!said.success) return 'think_aloud was missing or incomplete.';
