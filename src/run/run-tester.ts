@@ -33,6 +33,8 @@ export type RunOptions = {
 
 class TimeUp extends Error {}
 
+export const isOwnPracticePage = (pageUrl: string, allowLocal?: string) => allowLocal !== undefined && /^127\.0\.0\.1:\d+$/.test(allowLocal) && new RegExp(`^http://${allowLocal.replaceAll('.', '\\.')}/(#.*)?$`).test(pageUrl);
+
 export async function runTester(o: RunOptions): Promise<RunResult> {
   const started = Date.now();
   let deadline = started + o.limits.maxMs;
@@ -91,7 +93,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
 
         // Look and think
         const n = steps.length + 1, pageUrl = page.url();
-        const d = await askAI(() => inTime(o.ai.nextStep({ task: o.task, tester: o.tester, screenshot: picture, past: past().slice(-o.limits.lastSteps), pageUrl }), o.limits.aiAnswerMs + 2000));
+        const d = await askAI(() => inTime(o.ai.nextStep({ task: o.task, tester: o.tester, screenshot: picture, past: past().slice(-o.limits.lastSteps), pageUrl, ownPracticePage: isOwnPracticePage(pageUrl, o.allowLocal) }), o.limits.aiAnswerMs + 2000));
         if (Date.now() > deadline) throw new TimeUp();
         spend(d.usage);
         const screenshot = `step-${String(n).padStart(2, '0')}.png`;

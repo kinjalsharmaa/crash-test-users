@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createGemini } from '../src/ai/gemini.ts';
+import { isOwnPracticePage } from '../src/run/run-tester.ts';
 import { lena } from '../src/testers/lena.ts';
 
 let replies: [number, object][] = [], asked: Record<string, any>[] = [];
@@ -64,4 +65,14 @@ it('gives up quickly when Gemini never answers, and asks only once', async () =>
   replies = [];
   await expect(ai.nextStep(question)).rejects.toThrow(/didn't answer within 1 seconds/);
   expect(asked.length).toBe(1);
+});
+it('keeps the trick-page check on everywhere except our own practice page', async () => {
+  replies = [[200, answer(think, click)]];
+  await ai.nextStep(question);
+  await ai.nextStep({ ...question, ownPracticePage: true });
+  expect(asked.map((a) => a.tools[0].enable_prompt_injection_detection)).toEqual([true, false]);
+  const local = '127.0.0.1:4100';
+  expect([`http://${local}/`, `http://${local}/#`].map((u) => isOwnPracticePage(u, local))).toEqual([true, true]);
+  expect([`http://${local}/trick`, 'https://example.com/', `https://example.com/?http://${local}/`, 'http://127.0.0.1:4200/'].map((u) => isOwnPracticePage(u, local))).toEqual([false, false, false, false]);
+  expect(isOwnPracticePage(`http://${local}/`, undefined)).toBe(false);
 });

@@ -79,7 +79,9 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
 
     async nextStep(q) {
       const spent: Usage = { inputTokens: 0, outputTokens: 0 };
-      const browserTool = { type: 'computer_use', environment: 'browser', enable_prompt_injection_detection: true, excluded_predefined_functions: unused };
+      // Gemini's check for trick pages stays on for every website. It wrongly blocked our own
+      // practice page, so it is off there and nowhere else.
+      const browserTool = { type: 'computer_use', environment: 'browser', enable_prompt_injection_detection: !q.ownPracticePage, excluded_predefined_functions: unused };
       let reminder = '', wrong = '', kept: ReplyStep[] = [], tools: object[] = [browserTool, thinkAloud];
       for (let tries = 0; tries < 3; tries++) {
         const { reply, usage } = await ask({

@@ -30,7 +30,9 @@ export type Decision = z.infer<typeof thoughtSchema> & {
 // What the AI is reminded of. It leaves out hidden labels and whether the page changed:
 // a real visitor wouldn't be told those, and they would give the answers away.
 export type PastStep = { n: number; thought: string; mood: string; did: string };
-export type StepQuestion = { task: string; tester: Tester; screenshot: Buffer; past: PastStep[]; pageUrl: string };
+export type StepQuestion = { task: string; tester: Tester; screenshot: Buffer; past: PastStep[]; pageUrl: string;
+  ownPracticePage?: boolean; // true only for our own booking page, which we know has no tricks
+};
 
 export const problemsSchema = z.object({
   problems: z.array(z.object({
