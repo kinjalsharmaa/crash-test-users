@@ -26,6 +26,7 @@ function Pages({ data }: { data: LiveTest }) {
   const big = problems.filter((p) => p.seriousness === 'serious').slice(0, 2), rest = problems.filter((p) => !big.includes(p));
   const who = (p: (typeof problems)[number]) => list([...new Set(p.proofs.map((q) => q.name))]);
   const checked = runs.some((r) => r.looking_at > 0) && !runs.some((r) => r.reason === 'user_stopped');
+  const cost = runs.reduce((sum, r) => sum + Number(r.cost_usd), Number(test.report_cost_usd ?? 0));
   const before = useSide(test.compared_with);
   const guys = (rs: typeof runs, sad: boolean) => rs.map((r, i) => <Guy key={r.id} id={r.tester as TesterId} width={150} mood={sad ? 'stuck' : 'calm'} leg={sad ? '#FFD12E' : '#fff'} style={sad ? { transform: `rotate(${i % 2 ? 5 : -6}deg)` } : undefined} />);
   return (
@@ -83,6 +84,7 @@ function Pages({ data }: { data: LiveTest }) {
             </div>
           );
         })}
+        {data.mine && test.kind !== 'demo' && <p className="mt-5 text-lg font-semibold">AI cost: about ${cost.toFixed(cost < 0.1 ? 3 : 2)}</p>}
       </div></section>
 
       <section className="part"><div className="w">

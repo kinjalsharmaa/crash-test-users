@@ -82,6 +82,10 @@ it('asks once for the whole report, and refuses an answer in the wrong shape', a
   replies = [[200, says(JSON.stringify({ groups: [group] }))]];
   expect((await ai.writeReport(q)).groups).toEqual([group]);
   expect(asked).toHaveLength(1);
+  expect(JSON.stringify(asked[0])).not.toContain('earlier test of the same website');
+  replies = [[200, says(JSON.stringify({ groups: [{ ...group, same_as: 1 }] }))]]; asked.length = 0;
+  expect((await ai.writeReport({ ...q, earlier: [{ number: 1, title: 'Seats stay grey', why: 'x' }] })).groups[0]!.same_as).toBe(1);
+  expect(JSON.stringify(asked[0]!.input)).toContain('1. Seats stay grey. x');
   replies = [[200, says(JSON.stringify({ groups: [{ ...group, guidelines: ['9.9.9'] }] }))]];
   await expect(ai.writeReport(q)).rejects.toThrow(/shape/);
 });

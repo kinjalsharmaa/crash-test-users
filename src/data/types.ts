@@ -2,7 +2,7 @@
 import type { Decision, Problem } from '../ai/types.ts';
 
 export type TestKind = 'site' | 'practice' | 'demo';
-export type TestRow = { id: string; owner: string; compared_with?: string | null; pictures_deleted_at?: string | null; kind: TestKind; link: string; task: string; created_at: string; report: 'waiting' | 'writing' | 'ready'; report_note: string | null };
+export type TestRow = { id: string; owner: string; compared_with?: string | null; pictures_deleted_at?: string | null; kind: TestKind; link: string; task: string; created_at: string; report: 'waiting' | 'writing' | 'ready'; report_note: string | null; report_cost_usd?: number };
 export type RunStatus = 'waiting' | 'running' | 'paused' | 'finished' | 'stuck' | 'stopped';
 export type RunRow = {
   id: string; test_id: string; tester: string; status: RunStatus; wanted: 'run' | 'pause' | 'stop'; reason: string | null; message: string | null;

@@ -23,3 +23,11 @@ describe('the words on the report', () => {
     expect(waits(w, 5)).toEqual([{ x: 10, y: 0, seconds: 4 }]);
   });
 });
+
+it('describes what changed without ever saying fixed', async () => {
+  const { whatChanged } = await import('../src/ui/report-words.ts');
+  const r = (tester: string, status: 'finished' | 'stuck') => ({ tester, status, reason: null });
+  const words = whatChanged({ runs: [r('mei', 'stuck'), r('rosa', 'stuck'), r('omar', 'finished')], findings: [{ id: 1 }, { id: 2 }, { id: 3 }] }, { runs: [r('mei', 'finished'), r('rosa', 'stuck'), r('omar', 'stuck')], findings: [{ same_as: 2 }, { same_as: null }] });
+  expect(words).toEqual(['2 not seen this time', '1 still there', '1 new', 'Mei got through this time', 'Omar got stuck this time', 'Rosa still stuck']);
+  expect(words.join()).not.toMatch(/fixed/);
+});

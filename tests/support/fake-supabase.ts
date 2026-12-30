@@ -44,6 +44,13 @@ export async function startFakeSupabase(port = 0) {
     if (path === '/auth/v1/signup') return send(200, await session(await d.addUser()));
     if (path === '/auth/v1/token') return send(200, await session(q.get('grant_type') === 'pkce' ? codes.get(body().auth_code)! : body().refresh_token));
     if (path === '/auth/v1/user') return send(200, (await session(uid!)).user);
+    const admin = /^\/auth\/v1\/admin\/users\/([\w-]+)$/.exec(path)?.[1];
+    if (admin) {
+      if (role !== 'service_role') return send(403, { message: 'not allowed' });
+      if (!(await d.db.query('select 1 from auth.users where id = $1', [admin])).rows.length) return send(404, { code: 404, error_code: 'user_not_found', msg: 'User not found' });
+      if (req.method === 'DELETE') { await d.db.query('delete from auth.users where id = $1', [admin]); return send(200, {}); }
+      return send(200, (await session(admin)).user);
+    }
     if (path === '/auth/v1/logout') return send(204);
     if (path === '/auth/v1/settings') return send(200, { external: { github: state.github } });
     if (path === '/auth/v1/authorize') { // pretends the person said yes (or no) on GitHub's page

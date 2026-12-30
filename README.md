@@ -3,7 +3,7 @@
 See where people get stuck on your website. AI testers with different needs try one task while you watch.
 They are AI. They don't replace real people.
 
-**Now:** Stage 3. Five testers, watched live, then a report where every problem opens the steps that prove it. Accounts and share links come next.
+**Now:** Stage 4. Five testers, a report with proof, and accounts: past tests, share links, before and after, daily limits, delete my data. It runs on your own computer. Putting it online comes next.
 
 ## Start it
 
@@ -19,6 +19,14 @@ You need Node 24 and a free [Supabase](https://supabase.com/dashboard) project.
 6. `npm run setup:check` tells you if anything is missing.
 7. `npm run dev`, then open http://localhost:3200
 
+### Turn on GitHub sign-in (optional)
+
+Guests can do everything except keep their tests for good.
+
+1. Make a [GitHub OAuth app](https://github.com/settings/applications/new). Homepage: `http://localhost:3200`. Callback: `https://<your-project>.supabase.co/auth/v1/callback`.
+2. In Supabase, open [Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) > GitHub. Turn it on and paste the client ID and secret there, nowhere else.
+3. In [URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration), add `http://localhost:3200/signed-in` to the redirect URLs.
+
 The scripted demo is free and uses no AI. Real tests need a [Gemini key](https://aistudio.google.com/apikey).
 Only test websites you own or have permission to test.
 
@@ -30,13 +38,17 @@ website  --start_test-->  database  <--take_next_run--  worker  --screenshot--> 
    +------ live updates -----+ <---- steps, screenshots ---+---> real browser
 ```
 
-- The **website** only has a public key. It can read your own tests and call two functions, nothing else.
+- The **website** only has a public key. It can read your own tests and call a few functions, nothing else.
 - The **worker** (`src/worker`) has the secret key. It runs the browser and saves every step.
 - Two testers run at a time (`atOnce` in `src/config/limits.ts`). The others wait their turn.
 - When all have ended, the worker writes the **report** (`src/worker/do-report.ts`). The AI may group problems and suggest fixes, but plain code (`src/run/make-report.ts`) decides what stays. A problem without a saved step can't appear.
 - The **automatic check** uses axe-core on the first page and is shown apart from the testers.
 - The before and after **sketches** sit in a locked frame: no scripts, no links, nothing loads.
-- The **privacy rules** live in the database (`supabase/setup.sql`), so a mistake in the website can't leak a test.
+- The **privacy rules** live in the database (`supabase/setup.sql`), so a mistake in the website can't leak a test. One function, `can_read`, decides: you started the test, or you opened its share link and the link is still on.
+- **Signing in** moves a guest's tests with a ticket that works once, for one hour (`src/data/account.ts`).
+- **Before and after** only compares the same site, task and testers. It says "not seen this time", never "fixed": AI testers can miss things.
+- **Limits:** 3 real tests per person in 24 hours, and $1 of AI a day for everyone. Change them in `src/config/limits.ts`, then restart. A guest can get 3 more by clearing the browser, so the $1 limit is the one that protects your money.
+- **Deleting** removes your rows at once. The worker deletes the screenshots within about a minute, or when it next runs. Screenshots of every test go after 30 days.
 
 ## Commands
 

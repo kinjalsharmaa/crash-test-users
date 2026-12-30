@@ -21,4 +21,8 @@ describe('the report', () => {
     expect(safeSketch('<button style="color:#fff">Continue</button>')).toContain('Continue');
     expect(makeReport([p(1, 'mei')], [{ ...g([1], 'x'), after: '<script></script>' }])[0]).toMatchObject({ before: null, after: null, fix: 'f' });
   });
+  it('says which problems were there last time, and ignores numbers that make no sense', () => {
+    const r = makeReport([p(1, 'mei'), p(2, 'omar'), p(3, 'lena')], [{ ...g([1], 'a'), same_as: 2 }, { ...g([2], 'b'), same_as: 9 }, g([3], 'c')], [{ id: 70 }, { id: 71 }]);
+    expect(r.map((f) => [f.title, f.sameAs])).toEqual([['a', 71], ['b', null], ['c', null]]);
+  });
 });
