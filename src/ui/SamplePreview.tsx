@@ -58,14 +58,14 @@ export function SamplePreview() {
               const first = path.find((s) => s[3]);
               return (
                 <div key={id}>
-                  {stuck && first && <div className="absolute h-0 w-0" style={{ left: first[1], top: first[2], transform: 'scale(1.28)', zIndex: 2 }}><StuckMark name={name} /></div>}
-                  <div className="absolute h-0 w-0" style={{ left: x, top: y, zIndex: 3, transition: `left ${stuck ? 1.3 : 0.45}s, top ${stuck ? 1.3 : 0.45}s`, transitionTimingFunction: 'cubic-bezier(.3,1.3,.5,1)' }}><div style={{ transform: `scale(${big})`, transformOrigin: '0 0' }}><Cursor id={id} name={name} /></div></div>
+                  {stuck && first && <div className="absolute h-0 w-0" style={{ left: first[1], top: first[2], transform: 'scale(1.28)', zIndex: 2 }}><StuckMark name={name} flip={first[1] > 700} /></div>}
+                  <div className="absolute h-0 w-0" style={{ left: x, top: y, zIndex: 3, transitionProperty: 'left, top', transitionDuration: stuck ? '1.3s' : '0.45s', transitionTimingFunction: 'cubic-bezier(.3,1.3,.5,1)' }}><div style={{ transform: `scale(${big})`, transformOrigin: '0 0' }}><Cursor id={id} name={name} flip={x + 125 * big > 1040} /></div></div>
                 </div>
               );
             })}
             {thoughts.filter((b) => t >= b.from && t < b.to).map((b) => {
               const [, x, y] = at(b.id, t);
-              return <div key={b.id} className="bub absolute" style={{ left: Math.max(6, x + b.dx), top: Math.max(4, y + b.dy), zIndex: 4, width: big > 2 ? 420 : 290, fontSize: big > 2 ? 33 : 22, fontFamily: 'var(--font-sans)' }}>{b.text}</div>;
+              return <div key={b.id} className="bub absolute" style={{ left: Math.min(big > 2 ? 600 : 730, Math.max(big > 2 ? 272 : 6, x + b.dx)), top: Math.max(4, y + b.dy), zIndex: 4, width: big > 2 ? 420 : 290, fontSize: big > 2 ? 33 : 22, fontFamily: 'var(--font-sans)' }}>{b.text}</div>;
             })}
           </div>
         </div>
