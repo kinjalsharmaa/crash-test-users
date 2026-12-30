@@ -147,5 +147,7 @@ describe.concurrent('the website', () => {
     // Testers who were already done keep their result. The ones you stopped don't count.
     const title = await page.locator('.end h2').innerText(), line = await page.locator('.end p').innerText(); console.log(`offline test ended with: ${title} | ${line}`);
     expect(title).toMatch(/^You stopped the test\.$|got stuck|finished/); expect(line).toMatch(/cut short, so (it doesn’t|they don’t) count/);
+    const rows = (await page.locator('.side .row').allInnerTexts()).filter((r) => r.includes('You stopped the test'));
+    expect(rows.length).toBeGreaterThan(0); expect(rows.join()).not.toContain('Calm'); // a visit that was cut short has no mood
   }, 150_000);
 });

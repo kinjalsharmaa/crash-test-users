@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { hasEnded, screenshotPath, type RunRow } from '../data/types.ts';
 import { useScreenshot, type LiveTest } from '../data/use-live-test.ts';
 import { testers } from '../testers/index.ts';
-import { endingTitle } from './endings.ts';
+import { endingTitle, isComplete } from './endings.ts';
 import { cast, Guy, type TesterId } from './Guy.tsx';
 import { Icon } from './Icon.tsx';
 import { Cursor, StuckMark } from './marks.tsx';
@@ -67,7 +67,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
     const problems = over ? data.problems.filter((p) => p.run_id === r.id) : [];
     const doing = r.status === 'waiting' ? 'Waiting for a turn' : over ? endingTitle(r, testers[r.tester]!.name).replace(`${testers[r.tester]!.name} `, '') : r.status === 'paused' ? 'Paused' : at && r.looking_at === at.n ? at.did : r.looking_at > 1 ? 'Thinking' : 'Looking at the page';
     return {
-      s: at, doing, mood: at?.mood ?? 'calm', stuck: at?.mood === 'stuck' || (r.status === 'stuck' && !(mine && back)),
+      s: at, doing, cut: over && !isComplete(r) && !(mine && back), mood: at?.mood ?? 'calm', stuck: at?.mood === 'stuck' || (r.status === 'stuck' && !(mine && back)),
       spots: problems.length
         ? problems.map((p, i) => ({ key: `p${p.id}`, n: i + 1, at: p.steps[0]!, text: p.title, hard: p.seriousness === 'serious', more: capital(p.seriousness) }))
         : s.filter((q) => q.mood !== 'calm').map((q) => ({ key: `s${q.id}`, n: q.n, at: q.n, text: q.thought, hard: q.mood === 'stuck', more: capital(q.mood) })),
@@ -94,7 +94,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
       <section className={`stage ${tall ? 'tall' : ''}`} aria-label={`What ${tester.name} sees`}>
         <div className="screen" style={{ aspectRatio: `${width} / ${height}` }}>
           {picture ? <img src={picture.url} alt={`${tester.name}’s page at step ${shown}`} className="h-full w-full" />
-            : <div className="grid h-full place-content-center justify-items-center gap-3 text-center text-2xl font-bold" role="status"><Guy id={id} width={120} />{seen ? 'Loading the screenshot' : done ? endingTitle(run, tester.name) : `${tester.name} is waiting for a turn`}</div>}
+            : <div className="grid h-full place-content-center justify-items-center gap-3 text-center text-2xl font-bold" role="status"><Guy id={id} width={120} mood={me.cut ? 'stuck' : 'calm'} />{seen ? 'Loading the screenshot' : done ? endingTitle(run, tester.name) : `${tester.name} is waiting for a turn`}{!seen && done && run.message && <p className="max-w-[24em] text-lg font-semibold">{run.message}</p>}</div>}
           {spot && picture && (
             <motion.div key={`cursor-${run.id}`} className="absolute h-0 w-0" style={{ zIndex: 3 }} initial={false} animate={{ left: `${x}%`, top: `${y}%` }} transition={still ? { duration: 0 } : { duration: 0.7, ease: [0.3, 1.2, 0.5, 1] }}>
               {stuck && <StuckMark name={tester.name} flip={x > (tall ? 50 : 75)} low={y < 14} />}<div className="absolute"><Cursor id={id} name={tester.name} flip={x > (tall ? 60 : 90)} /></div>
@@ -127,10 +127,10 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
           const a = r.id === run.id ? me : about(r), p = testers[r.tester]!, main = r.id === run.id;
           return (
             <div key={r.id} className={`row ${main ? 'main' : ''} ${runs.length === 1 ? 'alone' : ''}`}>
-              <Guy id={r.tester as TesterId} width={92} mood={a.stuck ? 'stuck' : a.mood} style={a.stuck ? { transform: 'rotate(-7deg)' } : r.status === 'waiting' ? { opacity: 0.55 } : undefined} />
+              <Guy id={r.tester as TesterId} width={92} mood={a.stuck || a.cut ? 'stuck' : a.mood} style={a.stuck ? { transform: 'rotate(-7deg)' } : r.status === 'waiting' ? { opacity: 0.55 } : undefined} />
               <div className="min-w-0">
                 <button className="who" aria-pressed={main} onClick={() => pick(r)}>{p.name}<span>, {p.age}</span></button>
-                <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">{main && back ? `Step ${back}` : capital(a.doing)} {r.status !== 'waiting' && <em className={a.stuck ? 'm-stuck' : ''}><Icon name={a.stuck ? 'stuck' : a.mood} size={16} />{a.stuck ? 'Stuck' : capital(a.mood)}</em>}</p>
+                <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">{main && back ? `Step ${back}` : capital(a.doing)} {r.status !== 'waiting' && !a.cut && <em className={a.stuck ? 'm-stuck' : ''}><Icon name={a.stuck ? 'stuck' : a.mood} size={16} />{a.stuck ? 'Stuck' : capital(a.mood)}</em>}</p>
                 {main && thoughtsOn && a.s && <p className="bub mt-2 text-base min-[861px]:hidden" aria-hidden="true">{a.s.thought}</p>}
                 <ul>{(main ? a.spots : a.spots.slice(-2)).map((s) => <li key={s.key}><button className="spot" onClick={() => pick(r, s.at)}><span className={`no ${s.hard ? 'hard' : ''}`}>{s.n}</span><span><span className="sr-only">{s.more}, step {s.at}: </span>{s.text}</span></button></li>)}</ul>
               </div>
