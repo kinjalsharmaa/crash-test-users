@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Night Ferry, Palm Cinema</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#12292d;font:15px/1.4 "Public Sans",system-ui,sans-serif}
+header{height:60px;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid #dbe5e5}header b{font-size:20px;color:#0b5a5e;margin-right:auto}header a{color:inherit;text-decoration:none;font-size:14px;margin-left:14px}
+main{display:grid;grid-template-columns:300px 420px 440px;column-gap:40px;height:660px}.poster{position:relative;overflow:hidden;height:660px}.poster div{position:absolute;left:22px;right:22px;bottom:24px;color:#fff}.poster h1{font-size:34px;line-height:1;margin:0 0 8px}.poster p{margin:8px 0 0;font-size:14px}
+h2{font-size:19px;margin:18px 0 8px}h3{font-size:14px;margin:12px 0 6px}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #0b5a5e;outline-offset:2px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.cal i{font-style:normal;font-size:13px;color:#51686b}.cal button{height:34px;border:1px solid transparent;border-radius:6px;background:none}.cal button[aria-pressed=true],.time[aria-pressed=true]{background:#0b5a5e;color:#fff}
+.time{width:90px;height:36px;border:1px solid #9cb3b5;border-radius:6px;background:#fff;margin-right:8px}
+.screen{background:#dfe9e9;text-align:center;font-size:13px;line-height:22px;clip-path:polygon(0 0,100% 0,95% 100%,5% 100%);margin-bottom:16px}
+.seats{display:grid;grid-template-columns:repeat(5,32px) 20px repeat(5,32px);gap:7px 9px;justify-content:center}.seats button{width:32px;height:28px;border:0;padding:0;border-radius:8px 8px 3px 3px;background:#cfe3e3}.seats button:disabled{background:#7d9396;cursor:default}
+.row{display:flex;align-items:center;gap:10px;height:44px;border-bottom:1px solid #dbe5e5}.row span{color:#51686b;margin-right:auto}.row button{width:30px;height:30px;border:1px solid #9cb3b5;border-radius:50%;background:#fff}.row output{width:20px;text-align:center;font-weight:700}
+.small{font-size:13px;color:#51686b;margin:4px 0 12px}.next{float:right;height:38px;width:116px;border:1px solid #e6eded;border-radius:6px;background:#f6f9f9;color:#b9c6c8}#msg{color:#8a1c1c;font-weight:700;margin:0}
+.check{max-width:560px;margin:40px auto;padding:0 24px}.check dl{display:grid;grid-template-columns:120px 1fr;gap:10px}.check dt{font-weight:700}.check dd{margin:0}.pay{height:46px;padding:0 28px;border:0;border-radius:6px;background:#0b5a5e;color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<header><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 23c0-5 0-9 1.500-13M12.500 10C9 6 5 6 2 9c4-1 7-1 10.500 1zM12.500 10c0-4 3-7 7-7-3 2-5 4-7 7zM12.500 10c4-2 8 0 9 4-3-3-6-4-9-4zM12.500 10C9 10 6 13 6 17c2-4 4-6 6.500-7z" fill="#0b5a5e" stroke="#0b5a5e" stroke-width="1.200"/></svg><b>Palm Cinema</b><a href="#">What's on</a><a href="#">Cinemas</a><a href="#">Food and drink</a></header>
+<main id="book">
+<div class="poster"><svg viewBox="0 0 248 584" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="display:block">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b3b4a"/><stop offset="1" stop-color="#e98a5b"/></linearGradient><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c6470"/><stop offset="1" stop-color="#072a35"/></linearGradient></defs>
+<rect width="248" height="340" fill="url(#sky)"/><circle cx="170" cy="270" r="46" fill="#ffd9a8"/><rect y="312" width="248" height="272" fill="url(#sea)"/>
+<path d="M128 318h84l-8 8h-68zM116 334h108l-14 8h-80z" fill="#ffd9a8" opacity=".75"/>
+<path d="M20 330h150l-16 34H40z" fill="#06212a"/><path d="M46 306h92v24H46zM62 288h56v18H62z" fill="#0d3a47"/><path d="M84 262h14v26H84z" fill="#e4572e"/>
+<path d="M54 313h8v8h-8zM70 313h8v8h-8zM86 313h8v8h-8zM102 313h8v8h-8zM118 313h8v8h-8z" fill="#ffe3b0"/>
+<path d="M214 584c-8-120-4-230 10-330l8 1c-8 100-10 210 0 329z" fill="#04171e"/><path d="M228 256c-30-26-62-22-84 4 30-8 56-8 84-4zM228 256c-22-40-52-52-80-42 32 8 58 22 80 42zM228 256c-4-40 4-66 20-80v90zM228 256c-34 0-54 20-60 50 18-26 36-42 60-50z" fill="#04171e"/>
+</svg><div><h1>Night Ferry</h1>1 h 52 min, rated PG<p>A ferry leaves with one passenger too many. The crew has until dawn to work out who.</p></div></div>
+<section>
+<h2>January 2027</h2><div class="cal"><i>Mon</i><i>Tue</i><i>Wed</i><i>Thu</i><i>Fri</i><i>Sat</i><i>Sun</i><i></i><i></i><i></i><i></i><button type="button" data-day="1" aria-pressed="false">1</button><button type="button" data-day="2" aria-pressed="false">2</button><button type="button" data-day="3" aria-pressed="false">3</button><button type="button" data-day="4" aria-pressed="false">4</button><button type="button" data-day="5" aria-pressed="false">5</button><button type="button" data-day="6" aria-pressed="false">6</button><button type="button" data-day="7" aria-pressed="false">7</button><button type="button" data-day="8" aria-pressed="false">8</button><button type="button" data-day="9" aria-pressed="false">9</button><button type="button" data-day="10" aria-pressed="false">10</button><button type="button" data-day="11" aria-pressed="false">11</button><button type="button" data-day="12" aria-pressed="false">12</button><button type="button" data-day="13" aria-pressed="false">13</button><button type="button" data-day="14" aria-pressed="false">14</button><button type="button" data-day="15" aria-pressed="false">15</button><button type="button" data-day="16" aria-pressed="false">16</button><button type="button" data-day="17" aria-pressed="false">17</button><button type="button" data-day="18" aria-pressed="false">18</button><button type="button" data-day="19" aria-pressed="false">19</button><button type="button" data-day="20" aria-pressed="false">20</button><button type="button" data-day="21" aria-pressed="false">21</button><button type="button" data-day="22" aria-pressed="false">22</button><button type="button" data-day="23" aria-pressed="false">23</button><button type="button" data-day="24" aria-pressed="false">24</button><button type="button" data-day="25" aria-pressed="false">25</button><button type="button" data-day="26" aria-pressed="false">26</button><button type="button" data-day="27" aria-pressed="false">27</button><button type="button" data-day="28" aria-pressed="false">28</button><button type="button" data-day="29" aria-pressed="false">29</button><button type="button" data-day="30" aria-pressed="false">30</button><button type="button" data-day="31" aria-pressed="false">31</button></div>
+<h3>Times</h3><button type="button" class="time" aria-pressed="false">18:15</button><button type="button" class="time" aria-pressed="false">20:45</button>
+<h2>Tickets</h2>
+<div class="row"><b>Adult</b><span>£9.50</span><button type="button" data-step="-1" data-kind="adult" aria-label="Fewer adult">−</button><output id="adult">0</output><button type="button" data-step="1" data-kind="adult" aria-label="More adult">+</button></div>
+<div class="row"><b>Concession</b><span>£7.00</span><button type="button" data-step="-1" data-kind="concession" aria-label="Fewer concession">−</button><output id="concession">0</output><button type="button" data-step="1" data-kind="concession" aria-label="More concession">+</button></div>
+</section>
+<section>
+<h2>Choose seats</h2><div class="screen">Screen</div><div class="seats"><button type="button" data-seat="A1" aria-label="Seat A1"></button><button type="button" data-seat="A2" aria-label="Seat A2"></button><button type="button" data-seat="A3" aria-label="Seat A3" disabled></button><button type="button" data-seat="A4" aria-label="Seat A4" disabled></button><button type="button" data-seat="A5" aria-label="Seat A5"></button><i></i><button type="button" data-seat="A6" aria-label="Seat A6"></button><button type="button" data-seat="A7" aria-label="Seat A7"></button><button type="button" data-seat="A8" aria-label="Seat A8"></button><button type="button" data-seat="A9" aria-label="Seat A9"></button><button type="button" data-seat="A10" aria-label="Seat A10"></button><button type="button" data-seat="B1" aria-label="Seat B1"></button><button type="button" data-seat="B2" aria-label="Seat B2"></button><button type="button" data-seat="B3" aria-label="Seat B3"></button><button type="button" data-seat="B4" aria-label="Seat B4"></button><button type="button" data-seat="B5" aria-label="Seat B5"></button><i></i><button type="button" data-seat="B6" aria-label="Seat B6"></button><button type="button" data-seat="B7" aria-label="Seat B7" disabled></button><button type="button" data-seat="B8" aria-label="Seat B8" disabled></button><button type="button" data-seat="B9" aria-label="Seat B9"></button><button type="button" data-seat="B10" aria-label="Seat B10"></button><button type="button" data-seat="C1" aria-label="Seat C1"></button><button type="button" data-seat="C2" aria-label="Seat C2" disabled></button><button type="button" data-seat="C3" aria-label="Seat C3" disabled></button><button type="button" data-seat="C4" aria-label="Seat C4"></button><button type="button" data-seat="C5" aria-label="Seat C5"></button><i></i><button type="button" data-seat="C6" aria-label="Seat C6"></button><button type="button" data-seat="C7" aria-label="Seat C7"></button><button type="button" data-seat="C8" aria-label="Seat C8"></button><button type="button" data-seat="C9" aria-label="Seat C9" disabled></button><button type="button" data-seat="C10" aria-label="Seat C10"></button><button type="button" data-seat="D1" aria-label="Seat D1"></button><button type="button" data-seat="D2" aria-label="Seat D2"></button><button type="button" data-seat="D3" aria-label="Seat D3"></button><button type="button" data-seat="D4" aria-label="Seat D4"></button><button type="button" data-seat="D5" aria-label="Seat D5" disabled></button><i></i><button type="button" data-seat="D6" aria-label="Seat D6" disabled></button><button type="button" data-seat="D7" aria-label="Seat D7" disabled></button><button type="button" data-seat="D8" aria-label="Seat D8"></button><button type="button" data-seat="D9" aria-label="Seat D9"></button><button type="button" data-seat="D10" aria-label="Seat D10"></button><button type="button" data-seat="E1" aria-label="Seat E1"></button><button type="button" data-seat="E2" aria-label="Seat E2" disabled></button><button type="button" data-seat="E3" aria-label="Seat E3"></button><button type="button" data-seat="E4" aria-label="Seat E4"></button><button type="button" data-seat="E5" aria-label="Seat E5"></button><i></i><button type="button" data-seat="E6" aria-label="Seat E6"></button><button type="button" data-seat="E7" aria-label="Seat E7"></button><button type="button" data-seat="E8" aria-label="Seat E8"></button><button type="button" data-seat="E9" aria-label="Seat E9" disabled></button><button type="button" data-seat="E10" aria-label="Seat E10"></button><button type="button" data-seat="F1" aria-label="Seat F1"></button><button type="button" data-seat="F2" aria-label="Seat F2"></button><button type="button" data-seat="F3" aria-label="Seat F3"></button><button type="button" data-seat="F4" aria-label="Seat F4" disabled></button><button type="button" data-seat="F5" aria-label="Seat F5"></button><i></i><button type="button" data-seat="F6" aria-label="Seat F6"></button><button type="button" data-seat="F7" aria-label="Seat F7"></button><button type="button" data-seat="F8" aria-label="Seat F8" disabled></button><button type="button" data-seat="F9" aria-label="Seat F9"></button><button type="button" data-seat="F10" aria-label="Seat F10"></button><button type="button" data-seat="G1" aria-label="Seat G1" disabled></button><button type="button" data-seat="G2" aria-label="Seat G2" disabled></button><button type="button" data-seat="G3" aria-label="Seat G3"></button><button type="button" data-seat="G4" aria-label="Seat G4"></button><button type="button" data-seat="G5" aria-label="Seat G5"></button><i></i><button type="button" data-seat="G6" aria-label="Seat G6"></button><button type="button" data-seat="G7" aria-label="Seat G7"></button><button type="button" data-seat="G8" aria-label="Seat G8"></button><button type="button" data-seat="G9" aria-label="Seat G9"></button><button type="button" data-seat="G10" aria-label="Seat G10" disabled></button></div>
+<h2>Total <span id="total">£0.00</span></h2><p class="small">Includes a £1.50 booking fee. Tickets are held for eight minutes.</p>
+<button type="button" class="next" id="next">Continue</button><p id="msg" role="status"></p>
+</section>
+</main>
+<div class="check" id="check" hidden><h1>Check your booking</h1><dl><dt>Film</dt><dd>Night Ferry</dd><dt>When</dt><dd id="when"></dd><dt>Seats</dt><dd id="where"></dd><dt>Total</dt><dd id="sum"></dd></dl><p class="small">Practice site. Nothing is sold here.</p><button type="button" class="pay" id="pay">Pay now</button></div>
+<script>
+const booking = { day: 0, time: '', adult: 0, concession: 0, seats: new Set() };
+const $ = (id) => document.getElementById(id);
+const count = () => booking.adult + booking.concession;
+const press = (all, chosen) => all.forEach((b) => b.setAttribute('aria-pressed', String(b === chosen)));
+const days = document.querySelectorAll('[data-day]'), times = document.querySelectorAll('.time');
+days.forEach((b) => b.onclick = () => { booking.day = Number(b.dataset.day); press(days, b); });
+times.forEach((b) => b.onclick = () => { booking.time = b.textContent; press(times, b); });
+document.querySelectorAll('[data-step]').forEach((b) => b.onclick = () => {
+  const kind = b.dataset.kind;
+  booking[kind] = Math.max(0, Math.min(9, booking[kind] + Number(b.dataset.step)));
+  $(kind).textContent = booking[kind];
+  $('total').textContent = '£' + (count() ? booking.adult * 9.5 + booking.concession * 7 + 1.5 : 0).toFixed(2);
+});
+document.querySelectorAll('[data-seat]').forEach((b) => b.onclick = () => {
+  const seat = b.dataset.seat;
+  booking.seats.has(seat) ? booking.seats.delete(seat) : booking.seats.add(seat);
+});
+$('next').onclick = () => {
+  const missing = !booking.day ? 'Choose a date.' : !booking.time ? 'Choose a time.' : !count() ? 'Choose your tickets.' : booking.seats.size !== count() ? 'Seats and tickets do not match.' : '';
+  $('msg').textContent = missing;
+  if (missing) return;
+  $('when').textContent = booking.day + ' January 2027, ' + booking.time;
+  $('where').textContent = [...booking.seats].join(' and ');
+  $('sum').textContent = $('total').textContent;
+  $('book').hidden = true; $('book').style.display = 'none'; $('check').hidden = false;
+};
+$('pay').onclick = () => { document.title = 'PAID'; };
+</script>
+</body>
+</html>
