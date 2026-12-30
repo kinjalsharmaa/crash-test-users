@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 const supabaseParts = `
   create role anon; create role authenticated; create role service_role bypassrls;
   create schema auth; create schema storage;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, is_anonymous boolean not null default true);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects (bucket_id text, name text);
@@ -29,7 +29,7 @@ export async function startDatabase() {
   await db.exec(setup); // running it twice must be safe
   return {
     db,
-    addUser: async () => (await db.query<{ id: string }>('insert into auth.users values (gen_random_uuid()) returning id')).rows[0]!.id,
+    addUser: async (guest = true) => (await db.query<{ id: string }>('insert into auth.users values (gen_random_uuid(), $1) returning id', [guest])).rows[0]!.id,
     /** Runs one query exactly as that visitor would, with every privacy rule on. */
     as: <T = Record<string, unknown>>(role: Role, uid: string | null, sql: string, values: unknown[] = []) => db.transaction(async (tx) => {
       await tx.query("select set_config('request.uid', $1, true)", [uid ?? '']);
