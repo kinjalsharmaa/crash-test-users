@@ -59,7 +59,8 @@ website  --start_test-->  database  <--take_next_run--  worker  --screenshot--> 
 | Database, sign-in, screenshots | Supabase | Same project as on your computer |
 | "Are you human?" check | Cloudflare Turnstile | Stops robots from making thousands of guests |
 
-- **Vercel needs** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Never the secret key.
+- **Vercel needs** `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Never the secret key.
+- **Your own copy** needs its own Turnstile site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, or `off`.
 - **Railway needs** `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` and `AI_MODEL`. Set `TESTERS_AT_ONCE=1` if it runs out of memory.
 - **Supabase needs** the Turnstile secret, and the online address in its redirect URLs.
 - A worker on your computer and one on Railway share the same queue. Either may pick up a test.
