@@ -82,7 +82,7 @@ describe.concurrent('the website', () => {
       page.on('request', (r) => { if (!r.url().startsWith(site) && !r.url().startsWith('blob:')) asked.push(r.url()); });
       if (width === 390) await page.getByText('Menu', { exact: true }).click();
       await page.getByRole('link', { name: 'Watch a sample test' }).filter({ visible: true }).click(); await page.waitForURL('**/test/sample');
-      await page.getByText('Recorded scripted demo').waitFor();
+      await page.getByText('Scripted recording').waitFor();
       await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Play' }).waitFor();
       const clock = await page.getByRole('timer').innerText(); await page.waitForTimeout(1500); expect(await page.getByRole('timer').innerText()).toBe(clock);
       await page.getByRole('button', { name: 'Play' }).click(); await page.waitForTimeout(3000); expect(await page.getByRole('timer').innerText()).not.toBe(clock);

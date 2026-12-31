@@ -88,7 +88,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
       <header className="live-head">
         <Link href="/" className="h text-[19px] !text-ink no-underline lg:text-[22px]">Crash Test Users</Link>
         <span className="mr-auto hidden truncate lg:block">{test.kind === 'site' ? new URL(test.link).host : 'Palm Cinema'}: <b>{test.task}</b></span>
-        {recorded || test.kind === 'demo' ? <b className="ml-auto bg-yellow px-2.5 py-1 lg:ml-0">{!recorded ? 'Scripted demo' : test.kind === 'demo' ? 'Recorded scripted demo' : 'Recorded test'}</b> : <span className="ml-auto lg:ml-0">{runs.length === 1 ? 'AI tester' : 'AI testers'}</span>}
+        {recorded || test.kind === 'demo' ? <b className="ml-auto whitespace-nowrap bg-yellow px-2.5 py-1 lg:ml-0">{!recorded ? 'Scripted demo' : test.kind === 'demo' ? 'Scripted recording' : 'Recorded test'}</b> : <span className="ml-auto lg:ml-0">{runs.length === 1 ? 'AI tester' : 'AI testers'}</span>}
       </header>
 
       <section className={`stage ${tall ? 'tall' : ''}`} aria-label={`What ${tester.name} sees`}>
