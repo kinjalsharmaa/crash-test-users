@@ -69,5 +69,7 @@ export class AIError extends Error {
   usage: Usage;
   temporary: boolean; // true when trying again soon may work
   usedUp = false;     // true when the day's allowance is gone, so nobody else needs to try today
+  tryOther = false;   // true when another model may still answer
+  slow = false;       // true when it already kept us waiting, so take a break before the next try
   constructor(message: string, usage: Usage = { inputTokens: 0, outputTokens: 0 }, temporary = false) { super(message); this.usage = usage; this.temporary = temporary; }
 }

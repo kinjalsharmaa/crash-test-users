@@ -5,7 +5,12 @@ They are AI. They don't replace real people.
 
 **Live:** https://crash-test-users.vercel.app. Start with the [sample test](https://crash-test-users.vercel.app/test/sample): it's a scripted recording and always works.
 
-**New tests run only while my own worker is on.** It runs on my computer for now, so a new test may wait. Free Gemini also allows about one real test a day, for everyone together.
+> **Is your own website not working? [Watch the sample test](https://crash-test-users.vercel.app/test/sample) instead.** It needs no AI and no waiting.
+
+New tests can fail for two reasons, and neither is about your website:
+
+- **The testers are offline.** They run on my computer for now, so a new test may wait.
+- **The AI is busy or used up.** I use Gemini's free tier. If one model can't answer, the app asks two others, but all three can be busy, and everyone shares the same small daily limit.
 
 ## Start it
 
@@ -49,6 +54,7 @@ website  --start_test-->  database  <--take_next_run--  worker  --screenshot--> 
 - The **privacy rules** live in the database (`supabase/setup.sql`), so a mistake in the website can't leak a test. One function, `can_read`, decides: you started the test, or you opened its share link and the link is still on.
 - **Signing in** moves a guest's tests with a ticket that works once, for one hour (`src/data/account.ts`).
 - **Before and after** only compares the same site, task and testers. It says "not seen this time", never "fixed": AI testers can miss things.
+- **Busy AI:** each Gemini model has its own free limit. If one is busy or used up, the next one in `backupModels` (`src/config/limits.ts`) takes over. The run saves which models answered.
 - **Limits:** 3 real tests per person in 24 hours, and $1 of AI a day for everyone. Change them in `src/config/limits.ts`, then restart. A guest can get 3 more by clearing the browser, so the $1 limit is the one that protects your money.
 - **Deleting** removes your rows at once. The worker deletes the screenshots within about a minute, or when it next runs. Screenshots of every test go after 30 days.
 

@@ -9,7 +9,7 @@ export const limits = {
   saysStuck: 3,              // the AI says "stuck" this many times in a row: stuck
 
   aiTries: 3,                // if the AI is busy or silent, ask this many times
-  aiRetryWaitMs: 5_000,
+  aiRetryWaitMs: 5_000,      // wait this long before asking again, then twice as long
   aiAnswerMs: 40_000,        // the AI must answer each question within this
 
   pageLoadMs: 20_000,        // slower than this: "too slow"
@@ -19,6 +19,9 @@ export const limits = {
   maxTypedLetters: 120,
   newScreenShare: 0.4,       // more than this much of the page changed: count it as a new screen
 };
+// If Gemini's main model (AI_MODEL) is busy or used up, ask these instead, in this order.
+// Each must support computer use: https://ai.google.dev/gemini-api/docs/computer-use
+export const backupModels = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
 // Limits for everyone together. The worker copies these to the database when it starts, because
 // the database is what checks them: a limit in the browser alone could be skipped.
 export const dailyLimits = {

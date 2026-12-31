@@ -1,7 +1,7 @@
 // The only file that talks to Gemini.
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import { limits } from '../config/limits.ts';
+import { backupModels, limits } from '../config/limits.ts';
 import { AIError, actionSchema, guidelineCodes, moods, problemsSchema, reportSchema, thoughtSchema, type Decision, type ProblemQuestion, type StepQuestion, type TesterAI, type Usage } from './types.ts';
 
 // US dollars per million tokens, from https://aistudio.google.com/docs/pricing (read 30 December 2026).
@@ -62,18 +62,35 @@ Rules:
 function usedUp(detail: string): AIError {
   const hours = Number(/retry in (\d+)h/.exec(detail)?.[1] ?? 0) + 1;
   const when = /retry in \d/.test(detail) ? `Try again in about ${hours === 1 ? 'an hour' : `${hours} hours`}.` : 'Try again tomorrow.';
-  return Object.assign(new AIError(`Today's Gemini allowance is used up. ${when}`), { usedUp: true });
+  return Object.assign(new AIError(`Today's Gemini allowance is used up. ${when}`), { usedUp: true, tryOther: true });
 }
 const history = (past: StepQuestion['past']) => past.map((s) =>
   `${s.n}. You thought: "${s.thought}" (${s.mood}). You did: ${s.did}.`).join('\n');
 
-export function createGemini(apiKey: string, model: string, test: { baseUrl?: string; timeoutMs?: number } = {}): TesterAI {
+export function createGemini(apiKey: string, model: string, test: { baseUrl?: string; timeoutMs?: number; backups?: string[] } = {}): TesterAI {
   const client = new GoogleGenAI({ apiKey, ...(test.baseUrl && { httpOptions: { baseUrl: test.baseUrl } }) });
   const timeout_ms = test.timeoutMs ?? limits.aiAnswerMs;
+  let left = [...new Set([model, ...(test.backups ?? backupModels)])]; // models to ask. The first one is asked now.
+  const answered = new Set<string>();                                  // models that really answered
+
+  // Busy or used up? Then ask the next model at once, and stay with it. Each model has its own free limit.
+  async function ask(body: Record<string, unknown>) {
+    let onlyBusy: AIError | null = null; // somebody may answer soon, so the day isn't over
+    for (let others = left.length - 1; ; others--) {
+      const now = left[0]!;
+      try { const r = await askOne(now, body); answered.add(now); return r; } catch (error) {
+        if (!(error instanceof AIError) || !(error.temporary || error.tryOther)) throw error;
+        if (error.usedUp && left.length > 1) left = left.slice(1);     // gone for today
+        else left = [...left.slice(1), now];                           // back of the line
+        if (error.temporary) onlyBusy = error;
+        if (others <= 0 || error.slow) throw onlyBusy ?? error;
+      }
+    }
+  }
 
   // Every request stands alone (store: false), so Google keeps no running conversation for us.
   // No automatic retries: on the free tier every try uses up part of the day's small allowance.
-  async function ask(body: Record<string, unknown>) {
+  async function askOne(model: string, body: Record<string, unknown>) {
     try {
       const reply = await client.interactions.create({ model, store: false, ...body } as Parameters<typeof client.interactions.create>[0], { timeout_ms, maxRetries: 0 }) as unknown as {
         status?: string; output_text?: string; steps?: { type: string; name?: string; arguments?: Record<string, unknown> }[];
@@ -86,9 +103,9 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
       const status = (error as { status?: number; statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode;
       const detail = error instanceof Error ? error.message.slice(0, 300) : String(error);
       if (status === 401 || status === 403) throw new AIError(`Gemini didn't accept the key. Check GEMINI_API_KEY in .env.local. (${detail})`);
-      if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`, undefined, true);
+      if (/time(d)? ?out|abort/i.test(`${(error as Error)?.name} ${detail}`)) throw Object.assign(new AIError(`Gemini didn't answer within ${timeout_ms / 1000} seconds. Try again later.`, undefined, true), { slow: true });
       if (status === 429 && /per day/i.test(detail)) throw usedUp(detail);
-      if (status === 429) throw new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`);
+      if (status === 429) throw Object.assign(new AIError(`Gemini's usage limit is reached. Wait a while, or check your limits at https://aistudio.google.com/rate-limit. (${detail})`), { tryOther: true });
       if (status === 400 && /safety/i.test(detail)) throw new AIError("Gemini's safety check blocked this step, so the test stopped. It can be wrong about harmless pages.");
       if (status === 503) throw new AIError('Gemini is too busy right now. This is on Google\'s side. Try again in a few minutes.', undefined, true);
       throw new AIError(`Gemini couldn't answer. (${detail})`);
@@ -96,8 +113,9 @@ export function createGemini(apiKey: string, model: string, test: { baseUrl?: st
   }
 
   return {
-    name: model, isFake: false,
-    costUsd(u) { const p = pricePerMillion(model); return (u.inputTokens * p.input + u.outputTokens * p.output) / 1e6; },
+    get name() { return [...answered].join(' + ') || model; }, isFake: false,
+    // More than one model answered? Then count everything at the highest price, so it is never too little.
+    costUsd(u) { return Math.max(...[...(answered.size ? answered : [model])].map((m) => { const p = pricePerMillion(m); return (u.inputTokens * p.input + u.outputTokens * p.output) / 1e6; })); },
 
     async nextStep(q) {
       const spent: Usage = { inputTokens: 0, outputTokens: 0 };

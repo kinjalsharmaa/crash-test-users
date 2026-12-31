@@ -77,7 +77,7 @@ export async function runTester(o: RunOptions): Promise<RunResult> {
       try { return await orStop(question()); } catch (error) {
         if (!(error instanceof AIError) || !error.temporary || tries >= o.limits.aiTries) throw error;
         o.onNote?.(`${error.message} Trying again (${tries + 1} of ${o.limits.aiTries}).`);
-        await orStop(new Promise((done) => setTimeout(done, o.limits.aiRetryWaitMs)));
+        await orStop(new Promise((done) => setTimeout(done, o.limits.aiRetryWaitMs * 2 ** (tries - 1))));
         deadline += Date.now() - asked;
       }
     }

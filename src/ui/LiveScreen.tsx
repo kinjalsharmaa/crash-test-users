@@ -80,7 +80,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
   const look = (n: number) => { setCard(null); setBack(!done && n >= steps.length ? null : Math.min(Math.max(1, n), Math.max(1, steps.length))); };
   const open = runs.filter((r) => !hasEnded(r.status)), wants = (w: string) => open.some((r) => r.wanted === w);
   const pausing = wants('pause') && open.some((r) => r.status === 'running'), resuming = !wants('pause') && open.some((r) => r.status === 'paused');
-  const { counted, cutShort: cut } = sortResults(runs), cutShort = cut.length, noAI = cut.find((r) => r.reason === 'ai_limit');
+  const { counted, cutShort: cut } = sortResults(runs), cutShort = cut.length, noAI = cut.find((r) => r.reason === 'ai_limit') ?? (counted.length ? undefined : cut.find((r) => r.reason === 'ai_error'));
 
   return (
     <main className="live">
@@ -118,7 +118,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
             {ready
               ? <p className="max-w-[34em] text-[19px]">{counted.length > 0 && `${count} found.`}{runs.length > 1 && noAI && ` ${noAI.message}`}{runs.length === 1 && run.reason !== 'user_stopped' && run.message && ` ${run.message}`}{cutShort > 0 && ` ${runs.length === 1 ? 'This doesn’t' : `${plural(cutShort, 'visit')} cut short, so ${cutShort === 1 ? 'it doesn’t' : 'they don’t'}`} count as a result.`}{test.kind === 'demo' && ' Scripted demo, not a real result.'}</p>
               : <><p role="status">Writing the report</p><div className="load !w-[300px]" /></>}
-            <div className="acts">{ready && <Link href={`/test/${test.id}/report`}>See the report</Link>}<button onClick={() => { setCard(null); setBack(steps.length || null); }}>Look around</button><Link href="/new">New test</Link></div></div>
+            <div className="acts">{ready && <Link href={`/test/${test.id}/report`}>See the report</Link>}{noAI && !counted.length && <Link href="/test/sample">Watch the sample</Link>}<button onClick={() => { setCard(null); setBack(steps.length || null); }}>Look around</button><Link href="/new">New test</Link></div></div>
         )}
       </section>
 

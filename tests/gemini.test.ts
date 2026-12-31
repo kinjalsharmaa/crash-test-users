@@ -15,7 +15,7 @@ const server = createServer(async (req, res) => {
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(reply));
 });
 let ai: ReturnType<typeof createGemini>;
-beforeAll(async () => { await new Promise<void>((d) => server.listen(0, '127.0.0.1', d)); ai = createGemini('test-key', 'gemini-3.8-flash', { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, timeoutMs: 1000 }); });
+beforeAll(async () => { await new Promise<void>((d) => server.listen(0, '127.0.0.1', d)); ai = createGemini('test-key', 'gemini-3.8-flash', { backups: [], baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, timeoutMs: 1000 }); });
 beforeEach(() => { asked = []; });
 afterAll(() => { server.close(); });
 
@@ -88,4 +88,32 @@ it('asks once for the whole report, and refuses an answer in the wrong shape', a
   expect(JSON.stringify(asked[0]!.input)).toContain('1. Seats stay grey. x');
   replies = [[200, says(JSON.stringify({ groups: [{ ...group, guidelines: ['9.9.9'] }] }))]];
   await expect(ai.writeReport(q)).rejects.toThrow(/shape/);
+});
+
+const withBackups = () => createGemini('test-key', 'main', { backups: ['second', 'third'], baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
+const busy: [number, object] = [503, { error: { code: 503, message: 'high demand' } }], gone: [number, object] = [429, { error: { message: 'limit: 20 requests per day' } }];
+it('asks another model when one is busy or used up, stays with it, and says which one answered', async () => {
+  const a = withBackups(); replies = [busy, gone, [200, answer(think, click)]];
+  expect(a.name).toBe('main');
+  await a.nextStep(question); await a.nextStep(question);
+  expect(asked.map((q) => q.model)).toEqual(['main', 'second', 'third', 'third']);
+  expect(a.name).toBe('third');
+});
+it('asks each model once, then lets the tester take a break before the next round', async () => {
+  const a = withBackups(); replies = [busy];
+  await expect(a.nextStep(question)).rejects.toMatchObject({ temporary: true });
+  expect(asked.map((q) => q.model)).toEqual(['main', 'second', 'third']);
+  await expect(a.nextStep(question)).rejects.toThrow(/too busy/);
+  expect(asked).toHaveLength(6);
+});
+it('says the day is over only when every model is used up, and never asks another model about a bad key', async () => {
+  const a = withBackups(); replies = [gone];
+  await expect(a.nextStep(question)).rejects.toMatchObject({ usedUp: true });
+  asked = []; replies = [[401, { error: { message: 'bad key' } }]];
+  await expect(withBackups().nextStep(question)).rejects.toThrow(/didn't accept the key/);
+  expect(asked).toHaveLength(1);
+});
+it('keeps trying while one model is only busy', async () => {
+  replies = [busy, gone, gone];
+  await expect(withBackups().nextStep(question)).rejects.toMatchObject({ temporary: true, usedUp: false });
 });

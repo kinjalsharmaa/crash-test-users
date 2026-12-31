@@ -98,7 +98,7 @@ export async function doRun(run: RunRow, o: WorkerOptions): Promise<void> {
     const list = r.problemsError ? ` The problem list failed: ${r.problemsError}` : '';
     await end({
       ...((whyStopped as Ending | null) ?? { status: r.result, reason: r.reason, message: r.message + list }),
-      input_tokens: r.usage.inputTokens, output_tokens: r.usage.outputTokens, cost_usd: r.costUsd,
+      input_tokens: r.usage.inputTokens, output_tokens: r.usage.outputTokens, cost_usd: r.costUsd, ai: r.ai,
     });
     // Nobody else in this test can get an answer today either, so don't send them in for nothing
     if (r.reason === 'ai_limit') await must(db.from('tester_runs').update({ status: 'stopped', reason: 'ai_limit', message: r.message, ended_at: new Date().toISOString() }).eq('test_id', test.id).eq('status', 'waiting'));
