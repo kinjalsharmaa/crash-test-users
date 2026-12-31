@@ -23,7 +23,8 @@ export function LiveTest({ id }: { id: string }) {
   if (runs.every((r) => r.looking_at === 0) && data.steps.length === 0) {
     if (runs.every((r) => hasEnded(r.status))) return <StateScreen kind="error" title={endingTitle(first, name)} line={first.message ?? undefined} who="omar"><Link className="btn p big" href="/new">Start a test</Link></StateScreen>;
     return (
-      <StateScreen kind="loading" title={runs.length === 1 ? `${name}’s on the way` : 'They’re on their way'} line={offline ? 'You’re offline. Still trying.' : long && waiting ? 'Still waiting. Another test may be running, or the worker is off.' : waiting ? 'Waiting for a turn' : `${list(runs.filter((r) => r.status === 'running').map((r) => testers[r.tester]!.name)) || name} first`} who={first.tester as TesterId}>
+      <StateScreen kind="loading" title={runs.length === 1 ? `${name}’s on the way` : 'They’re on their way'} line={offline ? 'You’re offline. Still trying.' : long && waiting ? 'The testers are busy or offline. Watch the sample while you wait.' : waiting ? 'Waiting for a turn' : `${list(runs.filter((r) => r.status === 'running').map((r) => testers[r.tester]!.name)) || name} first`} who={first.tester as TesterId}>
+        {long && waiting && <Link className="btn p" href="/test/sample">Watch the sample</Link>}
         <button className="btn" onClick={() => void ask('stop')}>Cancel</button>
       </StateScreen>
     );

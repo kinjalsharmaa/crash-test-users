@@ -261,3 +261,18 @@ describe.concurrent('the website', () => {
     expect(rows.length).toBeGreaterThan(0); expect(rows.join()).not.toContain('Calm'); // a visit that was cut short has no mood
   }, 150_000);
 });
+
+// On its own, after the others, so its demo doesn't take a worker from them
+describe('with every worker off', () => {
+  it('offers the sample', async () => {
+    const page = await open('/new', { still: true });
+    // Show this visitor what they would see if nobody picked up their test
+    await page.route('**/rest/v1/steps?**', (r) => r.fulfill({ json: [] }));
+    await page.route('**/rest/v1/tester_runs?**', async (r) => { const answer = await r.fetch(), rows = await answer.json(); await r.fulfill({ response: answer, json: Array.isArray(rows) ? rows.map((x) => ({ ...x, status: 'waiting', looking_at: 0 })) : rows }); });
+    await demo(page);
+    await page.getByText('The testers are busy or offline.').waitFor({ timeout: 20_000 });
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) { await page.setViewportSize({ width, height }); await check(page, `no worker at ${width}`); await shot(page, `no-worker-${width}`); }
+    await page.getByRole('link', { name: 'Watch the sample' }).click();
+    await page.getByText('Scripted recording').waitFor();
+  }, 60_000);
+});

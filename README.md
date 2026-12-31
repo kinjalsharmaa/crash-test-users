@@ -3,7 +3,9 @@
 See where people get stuck on your website. AI testers with different needs try one task while you watch.
 They are AI. They don't replace real people.
 
-**Now:** Stage 5, going online: a saved sample test anyone can watch, a captcha for guests, and hosting for the website and the worker.
+**Live:** https://crash-test-users.vercel.app. Start with the [sample test](https://crash-test-users.vercel.app/test/sample): it's a scripted recording and always works.
+
+**New tests run only while my own worker is on.** It runs on my computer for now, so a new test may wait. Free Gemini also allows about one real test a day, for everyone together.
 
 ## Start it
 
@@ -55,15 +57,15 @@ website  --start_test-->  database  <--take_next_run--  worker  --screenshot--> 
 | Part | Where | Why |
 |---|---|---|
 | Website | Vercel | Made for Next.js |
-| Worker and its browser | Railway (`worker.Dockerfile`) | It has to run all day, which Vercel can't do |
+| Worker and its browser | My computer (`npm run dev`) | It needs a real browser for minutes at a time, which doesn't suit Vercel. Free this way, but it's off when the computer is |
 | Database, sign-in, screenshots | Supabase | Same project as on your computer |
 | "Are you human?" check | Cloudflare Turnstile | Stops robots from making thousands of guests |
 
 - **Vercel needs** `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Never the secret key.
 - **Your own copy** needs its own Turnstile site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, or `off`.
-- **Railway needs** `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` and `AI_MODEL`. Set `TESTERS_AT_ONCE=1` if it runs out of memory.
+- **To run the worker all day**, a host like Railway can use `worker.Dockerfile` and `railway.json`. I haven't seen this setup run a test yet. It needs `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` and `AI_MODEL`. Set `TESTERS_AT_ONCE=1` if it runs out of memory.
 - **Supabase needs** the Turnstile secret, and the online address in its redirect URLs.
-- A worker on your computer and one on Railway share the same queue. Either may pick up a test.
+- Two workers can share the same queue. Either may pick up a test.
 - **Why not Browserbase?** Every connection a tester makes goes through our own gate (`src/safety/gate.ts`), which blocks private addresses. Browserbase only allows that on a paid plan.
 - The **saved sample** lives in `public/sample`. Replace it with `npm run sample:save <test id>` (practice site only).
 
