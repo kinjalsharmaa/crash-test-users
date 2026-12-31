@@ -1,12 +1,15 @@
-// The only file that starts a browser. Later, Browserbase can be added here.
+// The only file that starts a browser.
 import { chromium, type Page, type Request } from 'playwright';
 import type { Tester } from '../testers/types.ts';
+
+// The browser opens strangers' websites, so it never gets our keys
+const noKeys = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && !/KEY|SECRET|TOKEN|PASSWORD|SUPABASE|RAILWAY/i.test(e[0])));
 
 export type TesterBrowser = { page: () => Page; quiet: (maxMs: number) => Promise<void>; close: () => Promise<void> };
 
 export async function openBrowser(tester: Tester, gateUrl: string, headless: boolean): Promise<TesterBrowser> {
   const browser = await chromium.launch({
-    headless,
+    headless, env: noKeys,
     proxy: { server: gateUrl, bypass: '<-loopback>' }, // even localhost must go through the gate
     args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'], // no way around the gate
   });

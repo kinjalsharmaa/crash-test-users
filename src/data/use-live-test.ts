@@ -5,18 +5,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from './browser-db.ts';
 import { must } from './must.ts';
+import { loadSample, sampleAt, sampleId, sampleLength } from './sample.ts';
 import { hasEnded, type CheckRow, type FindingRow, type ProblemRow, type RunRow, type StepRow, type TestRow } from './types.ts';
 
-export type LiveTest = { test: TestRow; runs: RunRow[]; steps: StepRow[]; problems: ProblemRow[]; findings: FindingRow[]; checks: CheckRow[]; mine: boolean /* false when you came through a share link */ };
+export type LiveTest = { test: TestRow; runs: RunRow[]; steps: StepRow[]; problems: ProblemRow[]; findings: FindingRow[]; checks: CheckRow[]; mine: boolean /* false when you came through a share link */; recorded?: boolean /* the saved sample */ };
 const askAgainMs = 3000;
 
-export function useLiveTest(id: string) {
+/** `play` shows the saved sample as if it were happening now. */
+export function useLiveTest(id: string, play = false) {
   const [data, setData] = useState<LiveTest | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'no_setup' | 'old_setup'>('loading');
   const [offline, setOffline] = useState(false);
   const again = useRef<() => void>(() => {});
+  const player = useRef<{ ms: number; last: number; paused: boolean } | null>(null);
 
   useEffect(() => {
+    if (id !== sampleId) return;
+    let gone = false, timer: ReturnType<typeof setTimeout> | undefined;
+    loadSample().then((s) => {
+      if (gone) return;
+      const p = (player.current = { ms: play ? 0 : Infinity, last: Date.now(), paused: false }), end = sampleLength(s);
+      const show = () => {
+        clearTimeout(timer);
+        const now = Date.now();
+        if (!p.paused) p.ms += now - p.last;
+        p.last = now; p.ms = Math.min(p.ms, end);
+        setData(sampleAt(s, p.ms, now, p.paused)); setState('ready');
+        if (p.ms < end && !p.paused) timer = setTimeout(show, 500);
+      };
+      again.current = show; show();
+    }, () => { if (!gone) setOffline(true); });
+    return () => { gone = true; clearTimeout(timer); };
+  }, [id, play]);
+
+  useEffect(() => {
+    if (id === sampleId) return;
     const d = db();
     if (!d) return setState('no_setup');
     let gone = false, busy = false, missed = false, timer: ReturnType<typeof setTimeout>;
@@ -58,6 +81,13 @@ export function useLiveTest(id: string) {
   }, [id]);
 
   const ask = useCallback(async (wanted: 'run' | 'pause' | 'stop') => {
+    if (id === sampleId) { // nothing is really running: move through the recording
+      const p = player.current;
+      if (!p) return false;
+      again.current(); // count the time up to now first
+      p.paused = wanted === 'pause'; p.last = Date.now(); if (wanted === 'stop') p.ms = Infinity;
+      again.current(); return true;
+    }
     try { await must(db()!.rpc('ask_testers', { p_test: id, p_wanted: wanted })); again.current(); return true; } catch { setOffline(true); return false; }
   }, [id]);
   return { data, state, offline, ask };
@@ -69,6 +99,7 @@ export function useScreenshot(path: string | null) {
   const [shown, setShown] = useState<{ path: string; url: string } | null>(null);
   useEffect(() => {
     if (!path) return;
+    if (path.startsWith(`${sampleId}/`)) return setShown({ path, url: `/${path}` });
     const have = kept.current.get(path);
     if (have) return setShown({ path, url: have });
     let gone = false;

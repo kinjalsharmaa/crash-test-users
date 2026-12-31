@@ -3,7 +3,7 @@
 See where people get stuck on your website. AI testers with different needs try one task while you watch.
 They are AI. They don't replace real people.
 
-**Now:** Stage 4. Five testers, a report with proof, and accounts: past tests, share links, before and after, daily limits, delete my data. It runs on your own computer. Putting it online comes next.
+**Now:** Stage 5, going online: a saved sample test anyone can watch, a captcha for guests, and hosting for the website and the worker.
 
 ## Start it
 
@@ -49,6 +49,22 @@ website  --start_test-->  database  <--take_next_run--  worker  --screenshot--> 
 - **Before and after** only compares the same site, task and testers. It says "not seen this time", never "fixed": AI testers can miss things.
 - **Limits:** 3 real tests per person in 24 hours, and $1 of AI a day for everyone. Change them in `src/config/limits.ts`, then restart. A guest can get 3 more by clearing the browser, so the $1 limit is the one that protects your money.
 - **Deleting** removes your rows at once. The worker deletes the screenshots within about a minute, or when it next runs. Screenshots of every test go after 30 days.
+
+## Going online
+
+| Part | Where | Why |
+|---|---|---|
+| Website | Vercel | Made for Next.js |
+| Worker and its browser | Railway (`worker.Dockerfile`) | It has to run all day, which Vercel can't do |
+| Database, sign-in, screenshots | Supabase | Same project as on your computer |
+| "Are you human?" check | Cloudflare Turnstile | Stops robots from making thousands of guests |
+
+- **Vercel needs** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Never the secret key.
+- **Railway needs** `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` and `AI_MODEL`. Set `TESTERS_AT_ONCE=1` if it runs out of memory.
+- **Supabase needs** the Turnstile secret, and the online address in its redirect URLs.
+- A worker on your computer and one on Railway share the same queue. Either may pick up a test.
+- **Why not Browserbase?** Every connection a tester makes goes through our own gate (`src/safety/gate.ts`), which blocks private addresses. Browserbase only allows that on a paid plan.
+- The **saved sample** lives in `public/sample`. Replace it with `npm run sample:save <test id>` (practice site only).
 
 ## Commands
 

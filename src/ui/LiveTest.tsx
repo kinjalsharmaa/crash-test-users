@@ -13,7 +13,7 @@ import { cantShow } from './cant-show.tsx';
 import { StateScreen } from './StateScreen.tsx';
 
 export function LiveTest({ id }: { id: string }) {
-  const { data, state, offline, ask } = useLiveTest(id);
+  const { data, state, offline, ask } = useLiveTest(id, true);
   const [long, setLong] = useState(false);
   const waiting = data?.runs.every((r) => r.status === 'waiting');
   useEffect(() => { if (!waiting) return setLong(false); const t = setTimeout(() => setLong(true), 8000); return () => clearTimeout(t); }, [waiting]);

@@ -23,7 +23,7 @@ function useClock(run: RunRow) {
 }
 
 export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: boolean; ask: (w: 'run' | 'pause' | 'stop') => Promise<boolean> }) {
-  const { test, runs, findings } = data;
+  const { test, runs, findings, recorded } = data;
   const order = cast.flatMap((p) => runs.filter((r) => r.tester === p.id));
   const [following, setFollowing] = useState(() => (runs.find((r) => r.status === 'running' || r.status === 'paused') ?? runs[0]!).id);
   const [chose, setChose] = useState(false);                    // true once you pick a tester yourself
@@ -88,7 +88,7 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
       <header className="live-head">
         <Link href="/" className="h text-[19px] !text-ink no-underline lg:text-[22px]">Crash Test Users</Link>
         <span className="mr-auto hidden truncate lg:block">{test.kind === 'site' ? new URL(test.link).host : 'Palm Cinema'}: <b>{test.task}</b></span>
-        {test.kind === 'demo' ? <b className="ml-auto bg-yellow px-2.5 py-1 lg:ml-0">Scripted demo</b> : <span className="ml-auto lg:ml-0">{runs.length === 1 ? 'AI tester' : 'AI testers'}</span>}
+        {recorded || test.kind === 'demo' ? <b className="ml-auto bg-yellow px-2.5 py-1 lg:ml-0">{!recorded ? 'Scripted demo' : test.kind === 'demo' ? 'Recorded scripted demo' : 'Recorded test'}</b> : <span className="ml-auto lg:ml-0">{runs.length === 1 ? 'AI tester' : 'AI testers'}</span>}
       </header>
 
       <section className={`stage ${tall ? 'tall' : ''}`} aria-label={`What ${tester.name} sees`}>
@@ -145,9 +145,10 @@ export function LiveScreen({ data, offline, ask }: { data: LiveTest; offline: bo
           <h2 className="h mr-auto text-[24px] lg:text-[38px]">{ended && ready && !counted.length ? 'No result' : count}</h2>
           <div className="ctl">
             {!ended && <button className="pp" onClick={() => void ask(wants('pause') ? 'run' : 'pause')} disabled={wants('stop')}><Icon name={wants('pause') ? 'play' : 'pause'} size={16} />{pausing ? 'Pausing…' : resuming ? 'Starting…' : wants('pause') ? 'Play' : 'Pause'}</button>}
-            {back !== null && !done && <button onClick={() => setBack(null)}>Back to live</button>}
+            {back !== null && !done && <button onClick={() => setBack(null)}>{recorded ? 'Back to now' : 'Back to live'}</button>}
             <button onClick={() => setThoughtsOn(!thoughtsOn)}>{thoughtsOn ? 'Hide' : 'Show'} thoughts</button>
-            {!ended && <button onClick={() => setCard('stop')} disabled={wants('stop')}><Icon name="stop" size={14} />{wants('stop') ? 'Stopping…' : 'Stop'}</button>}
+            {!ended && recorded && <button onClick={() => void ask('stop')}>Skip to the end</button>}
+            {!ended && !recorded && <button onClick={() => setCard('stop')} disabled={wants('stop')}><Icon name="stop" size={14} />{wants('stop') ? 'Stopping…' : 'Stop'}</button>}
             {ended && card === null && <button onClick={() => { setBack(null); setCard('end'); }}>Done</button>}
           </div>
         </div>

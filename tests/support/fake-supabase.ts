@@ -12,7 +12,7 @@ const name = (s: string) => { if (!/^[a-z_]+$/.test(s)) throw new Error(`bad nam
 export async function startFakeSupabase(port = 0) {
   const d = await startDatabase();
   const files = new Map<string, Buffer>();
-  const state = { down: false, github: true, sayNo: false, account: '' }; // tests can pretend the internet dropped
+  const state = { down: false, github: true, sayNo: false, captcha: false, account: '' }; // tests can pretend the internet dropped
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const codes = new Map<string, string>(); // what "GitHub" hands back after signing in
   const session = async (id: string) => {
@@ -41,6 +41,7 @@ export async function startFakeSupabase(port = 0) {
     const raw = Buffer.concat(chunks), body = () => JSON.parse(raw.toString() || '{}');
     const send = (status: number, data?: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(data === undefined ? undefined : JSON.stringify(data)); };
     const { role, uid } = who(req);
+    if (path === '/auth/v1/signup' && state.captcha && body().gotrue_meta_security?.captcha_token !== 'a-person') return send(400, { code: 400, error_code: 'captcha_failed', msg: 'captcha protection: request disallowed' });
     if (path === '/auth/v1/signup') return send(200, await session(await d.addUser()));
     if (path === '/auth/v1/token') return send(200, await session(q.get('grant_type') === 'pkce' ? codes.get(body().auth_code)! : body().refresh_token));
     if (path === '/auth/v1/user') return send(200, (await session(uid!)).user);

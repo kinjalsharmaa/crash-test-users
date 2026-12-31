@@ -21,7 +21,7 @@ const noneLeft = () => ({ ...createFakeAI([]), nextStep: async () => { throw Obj
 const loops: Promise<void>[] = [], crashes: string[] = [];
 
 beforeAll(async () => {
-  s = await startFakeSupabase(4200);
+  s = await startFakeSupabase(4200); s.state.captcha = true; // guests must pass the "are you human?" check
   web = spawn('node', ['node_modules/next/dist/bin/next', 'start', '-H', 'localhost', '-p', '3101'], { env: { ...process.env, NEXT_DIST_DIR: '.next-test' }, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) { if (await fetch(site).then((r) => r.ok, () => false)) break; await new Promise((d) => setTimeout(d, 200)); }
   browser = await chromium.launch();
@@ -40,7 +40,8 @@ afterAll(async () => { working = false; await Promise.all(loops); await browser.
 
 const open = async (path: string, o: { width?: number; height?: number; still?: boolean } = {}) => {
   const c = await browser.newContext({ viewport: { width: o.width ?? 1440, height: o.height ?? 900 }, reducedMotion: o.still ? 'reduce' : 'no-preference' });
-  const page = await c.newPage(); page.on('pageerror', (e) => crashes.push(e.message)); await page.goto(site + path); return page;
+  await c.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: "window.turnstile = { render: (e, o) => { setTimeout(() => o.callback('a-person'), 20); return 'w'; }, remove() {} };" })); // stands in for Cloudflare
+  const page = await c.newPage(); page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) crashes.push(m.text()); }); page.on('pageerror', (e) => crashes.push(e.message)); await page.goto(site + path); return page;
 };
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: !name.startsWith('live') }); };
 const check = async (page: Page, name: string) => {
@@ -75,6 +76,28 @@ describe.concurrent('the website', () => {
     expect(page.url()).toContain('/new');
   }, 30_000);
 
+  it('plays the saved sample without a database, a worker or an account', async () => {
+    await Promise.all([[1440, 900], [390, 844]].map(async ([width, height]) => {
+      const page = await open('/', { width, height }), asked: string[] = [];
+      page.on('request', (r) => { if (!r.url().startsWith(site) && !r.url().startsWith('blob:')) asked.push(r.url()); });
+      if (width === 390) await page.getByText('Menu', { exact: true }).click();
+      await page.getByRole('link', { name: 'Watch a sample test' }).filter({ visible: true }).click(); await page.waitForURL('**/test/sample');
+      await page.getByText('Recorded scripted demo').waitFor();
+      await page.getByRole('button', { name: 'Pause' }).click(); await page.getByRole('button', { name: 'Play' }).waitFor();
+      const clock = await page.getByRole('timer').innerText(); await page.waitForTimeout(1500); expect(await page.getByRole('timer').innerText()).toBe(clock);
+      await page.getByRole('button', { name: 'Play' }).click(); await page.waitForTimeout(3000); expect(await page.getByRole('timer').innerText()).not.toBe(clock);
+      await check(page, `sample at ${width}`); await shot(page, `live-sample-${width}`);
+      await page.getByRole('button', { name: 'Skip to the end' }).click();
+      await page.getByRole('heading', { name: '3 of 5 testers finished. Rosa and Aarav got stuck.' }).waitFor(); await page.getByText('not a real result').waitFor();
+      await page.getByRole('link', { name: 'See the report' }).click(); await page.getByRole('heading', { name: '5 problems, worst first' }).waitFor();
+      for (const button of ['Copy share link', 'Run the demo again']) expect(await page.getByRole('button', { name: button }).count()).toBe(0);
+      await page.waitForTimeout(1200); await check(page, `sample report at ${width}`); await shot(page, `sample-report-${width}`);
+      await page.goto(`${site}/test/sample/problem/1`); await page.getByRole('group', { name: 'The steps that prove it' }).waitFor(); await check(page, `sample problem at ${width}`);
+      await page.goto(`${site}/test/sample/replay`); await page.getByAltText(/’s page/).waitFor(); expect(await page.getByAltText(/’s page/).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+      expect(asked, 'nothing outside our own site').toEqual([]); await page.context().close();
+    }));
+  }, 60_000);
+
   it('lets you choose who goes in', async () => {
     const page = await open('/new'); await page.getByText('1 tester going in').waitFor();
     await page.getByRole('checkbox', { name: /Rosa/ }).focus(); await page.keyboard.press('Space');
@@ -86,7 +109,7 @@ describe.concurrent('the website', () => {
   }, 30_000);
 
   it('runs five testers from start to finish, and every problem opens the step that proves it', async () => {
-    const page = await open('/'); await page.getByRole('button', { name: 'Watch a sample test' }).click(); await page.waitForURL(/\/test\//);
+    const page = await open('/new'); await demo(page);
     const home = page.url();
     await page.getByText('Scripted demo').waitFor({ timeout: 15_000 });
     await page.getByRole('button', { name: /step 6: These seats are tiny/ }).first().waitFor({ timeout: 40_000 });

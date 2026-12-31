@@ -28,12 +28,21 @@ try {
     stop('The database needs setting up, or an update', `Run supabase/setup.sql in the SQL Editor. (${text(e)})`);
   });
   good('The database is set up');
+  let captcha = false;
   for (const who of [visitor, stranger]) {
-    const { data, error } = await who.auth.signInAnonymously();
+    let { data, error } = await who.auth.signInAnonymously();
+    if (error && /captcha/i.test(error.message)) { // good: robots are kept out. Come in with the secret key instead.
+      captcha = true;
+      const email = `setup-check-${crypto.randomUUID()}@example.com`; // never gets a message
+      await must(worker.auth.admin.createUser({ email, email_confirm: true }));
+      const { hashed_token } = (await must<{ properties: { hashed_token: string } }>(worker.auth.admin.generateLink({ type: 'magiclink', email }))).properties;
+      ({ data, error } = await who.auth.verifyOtp({ type: 'magiclink', token_hash: hashed_token }));
+    }
     if (error) { await finish(); stop('A visitor couldn’t start', /disabled/i.test(error.message) ? 'Turn on "Allow anonymous sign-ins" in Authentication > Sign In / Providers, then save.' : error.message); }
     users.push(data.user!.id);
   }
   good('Visitors can start without an email');
+  if (captcha) good('Robots are kept out (captcha is on)'); else console.log('  note  The captcha is off. That’s fine on your own computer, but switch it on before going online.');
 
   // Listen for live updates before anything happens
   let heard = false;

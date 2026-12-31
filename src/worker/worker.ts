@@ -13,7 +13,7 @@ if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 const env = (name: string) => process.env[name]?.trim() || undefined;
 const url = env('NEXT_PUBLIC_SUPABASE_URL'), secret = env('SUPABASE_SECRET_KEY');
 if (!url || !secret) {
-  console.error('The worker needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local. The README shows where to find them.');
+  console.error('The worker needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local (or in Railway > Variables). The README shows where to find them.');
   process.exit(1);
 }
 if (secret.startsWith('sb_publishable_')) { console.error('SUPABASE_SECRET_KEY holds the publishable key. It needs the secret one.'); process.exit(1); }
@@ -59,5 +59,5 @@ async function tidy() {
     await rest(workerLimits.cleanUpMs);
   }
 }
-await Promise.all([tidy(), ...Array.from({ length: workerLimits.atOnce }, lane)]);
+await Promise.all([tidy(), ...Array.from({ length: Math.min(Number(env('TESTERS_AT_ONCE')) || workerLimits.atOnce, workerLimits.atOnce) }, lane)]);
 process.exit(0);
